@@ -111,8 +111,11 @@
     L.push(`【TOEIC Quest 學習回報】${T.today()}`);
     L.push(`距考試 ${daysLeft()} 天（${examDate()}）・${phase().name} 第 ${weekNo()} 週・計畫 v${PLAN.version}`);
     L.push(`回報範圍：${sinceTxt} 之後`);
-    const n = logs.reduce((a, e) => a + e.n, 0), c = logs.reduce((a, e) => a + e.c, 0), sec = logs.reduce((a, e) => a + (e.sec || 0), 0);
-    L.push(`總計：${logs.length} 回合、${n} 題、答對 ${c}（${pct(c, n)}%）、作答時間約 ${Math.round(sec / 60)} 分`);
+    const sum = (xs) => { const n = xs.reduce((a, e) => a + e.n, 0), c = xs.reduce((a, e) => a + e.c, 0), sec = xs.reduce((a, e) => a + (e.sec || 0), 0);
+      return `${xs.length} 回合、${n} 題、答對 ${c}（${pct(c, n)}%）、作答時間約 ${Math.round(sec / 60)} 分`; };
+    L.push(logs.length ? `本次回報：${sum(logs)}` : `本次回報：上次回報（${sinceTxt}）之後還沒有新的練習`);
+    const todays = st.log.filter((e) => e.d === T.today());
+    L.push(`今日累計：${sum(todays)}`);
 
     // 今天菜單完成度
     const list = menu();
