@@ -467,12 +467,12 @@
         choiceFrom(w.w, distractors(w, 'w', 3, true).map((x) => x.w)));
     } else if (kind === 'blank') {
       const sentence = esc(w.ex).replace(new RegExp(`\\b${escRe(esc(w.w))}\\b`, 'i'), '<span class="blank">____</span>');
-      Object.assign(q, { tag: '單字・克漏字', prompt: `${sentence}<div class="sub">提示：${esc(w.zh)}</div>` },
+      Object.assign(q, { tag: '單字・克漏字', prompt: sentence },
         choiceFrom(w.w, distractors(w, 'w', 3, true).map((x) => x.w)));
     } else { // spell
       Object.assign(q, {
         tag: '單字・拼字挑戰', kind: 'input', placeholder: '輸入英文單字',
-        prompt: `<span class="big">${esc(w.zh)}</span><span class="pos">${esc(w.pos)}</span><div class="sub">開頭字母：${esc(w.w[0])}…（${w.w.length} 個字母）</div>`,
+        prompt: `<span class="big">${esc(w.zh)}</span><span class="pos">${esc(w.pos)}</span>`,
         check: (typed) => {
           const ok = typed.trim().toLowerCase() === w.w.toLowerCase();
           return { correct: ok, html: ok ? '' : `<div>你的答案：<span class="w-ng">${esc(typed || '（空白）')}</span></div>` };
