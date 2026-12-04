@@ -104,14 +104,54 @@
   const RANKS = [[1, '🐣', '多益新手'], [3, '📎', '實習生'], [5, '💼', '職場新人'], [7, '📊', '專案助理'], [9, '🚀', '業務主力'], [12, '🏅', '部門經理'], [15, '👑', '多益勇者']];
   function rankOf(level) { let r = RANKS[0]; for (const x of RANKS) if (level >= x[0]) r = x; return r; }
 
+  // ── 粗估分數（盡量貼近真實）──
+  // 練習會自動挑「約 80% 答得對」的題目，直接用答對率會高估，所以：
+  // 1. 練習：用各 Part 實力分數（已考慮題目難度）推算在正式考試難度分布（簡單 30%／中等 40%／困難 30%）下的答對率。
+  //    練習可以重播、看提示，權重比模擬考低。
+  // 2. 模擬考：各 Part 實際答對率，權重高、每 3 週減半；中途放棄（作答不到一半）的 Part 不算。
+  // 3. 依正式考試題數加權成原始分數，再用模擬考同一張換算表換成分數。缺任何一個 Part 的資料就不估。
+  const EXAM_PARTS = { L: { part1: 6, part2: 25, part3: 39, part4: 30 }, R: { part5: 30, part6: 16, part7: 54 } };
+  const MOCK_RANGES = { 1: [1, 6], 2: [7, 31], 3: [32, 70], 4: [71, 100], 5: [101, 130], 6: [131, 146], 7: [147, 200] };
+  const EXAM_MIX = { 1: 0.3, 2: 0.4, 3: 0.3 };
+  function partEvidence(sec) {
+    let sw = 0, sa = 0;
+    const st = S.stats[sec] || { t: 0 };
+    if (st.t >= 10) {
+      const k = skillOf(sec);
+      const acc = [1, 2, 3].reduce((a, d) => a + EXAM_MIX[d] * pCorrect(k, d), 0);
+      const w = Math.min(st.t, 60) * 0.4;
+      sw += w; sa += w * acc;
+    }
+    const p = sec.slice(4);
+    for (const e of S.exams) {
+      const x = e.parts && e.parts[p];
+      if (!x || !x.t) continue;
+      let answered = x.a;
+      if (answered == null) {   // 舊紀錄沒有存每個 Part 作答幾題：完整模擬考用題號範圍算，小模考當作都有作答
+        const r = MOCK_RANGES[p];
+        answered = e.testId === 'MINI' ? x.t : Object.keys(e.ans || {}).filter((n) => n >= r[0] && n <= r[1]).length;
+      }
+      if (answered < x.t / 2) continue;
+      const age = Math.max(0, (new Date(today()) - new Date(e.date)) / 864e5);
+      const w = x.t * 0.5 ** (age / 21);
+      sw += w; sa += w * (x.c / x.t);
+    }
+    return sw ? sa / sw : null;
+  }
   function estimate() {
-    const conv = (arr) => {
-      if (arr.length < 10) return null;
-      const acc = arr.reduce((a, b) => a + b, 0) / arr.length;
-      return Math.max(5, Math.min(495, Math.round((acc * 470 + 20) / 5) * 5));
+    const sect = (key) => {
+      const parts = EXAM_PARTS[key], missing = [];
+      let raw = 0;
+      for (const [sec, n] of Object.entries(parts)) {
+        const acc = partEvidence(sec);
+        if (acc == null) missing.push(sec.replace('part', 'Part ')); else raw += acc * n;
+      }
+      if (missing.length) return { score: null, missing };
+      const sc = window.Exam && window.Exam.scale ? window.Exam.scale(Math.round(raw), key) : Math.round((raw * 4.7 + 20) / 5) * 5;
+      return { score: sc, missing };
     };
-    const l = conv(S.recent.listening), r = conv(S.recent.reading);
-    return { l, r, total: l != null && r != null ? l + r : null };
+    const L = sect('L'), R = sect('R');
+    return { l: L.score, r: R.score, total: L.score != null && R.score != null ? L.score + R.score : null, missing: [...L.missing, ...R.missing] };
   }
 
   // ───────────────────────── 成就 ─────────────────────────
@@ -1691,7 +1731,7 @@
       </header>
 
       <section class="card">
-        <div class="score-title">📈 粗估多益分數 <small>依最近作答推算</small><button class="link score-more" id="btnProgress">我的進步 ›</button></div>
+        <div class="score-title">📈 粗估多益分數 <small>依實力分數與模擬考推算</small><button class="link score-more" id="btnProgress">我的進步 ›</button></div>
         <div class="score-row">
           <div><span>聽力</span><b>${est.l ?? '—'}</b></div>
           <div><span>閱讀</span><b>${est.r ?? '—'}</b></div>
@@ -1699,7 +1739,7 @@
         </div>
         ${est.total != null
           ? `<div class="target">距離目標 750：${est.total >= 750 ? '已達標 🎉' : `還差 ${750 - est.total} 分`}<div class="bar"><div style="width:${Math.min(100, (est.total / 750) * 100)}%"></div></div></div>`
-          : '<div class="hint">聽力、閱讀各答 10 題後顯示</div>'}
+          : `<div class="hint">${est.missing.length ? `還缺 ${est.missing.join('、')} 的資料（練習 10 題以上或考過模擬考）` : '資料不足'}</div>`}
       </section>
       </div>
 

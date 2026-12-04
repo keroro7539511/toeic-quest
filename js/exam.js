@@ -16,7 +16,7 @@
   const MOCK_IDS = Object.keys(window).filter((k) => /^MOCK\d+$/.test(k)).sort((a, b) => +a.slice(4) - +b.slice(4));
   const ready = (id) => PARTS.every((k) => Array.isArray(window[id][k]) && window[id][k].length);
   const fill = (tpl, o) => tpl.replace(/\{(\w+)\}/g, (_, k) => o[k]);
-  const PREVIEW_SEC = 5; // Part 3/4 每段開播前的預讀秒數
+  const PREVIEW_SEC = 0; // Part 3/4 每段開播前的預讀秒數（跟正式考試一樣不預留；作答完可以先看下一組題目）
   const mmss = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
   // ───────────── 小模考（從練習題庫抽題，每次題目不同）─────────────
@@ -276,7 +276,7 @@
     }
     T.showModal(`<h2>${info.title}</h2>${info.body}
       <ul class="rules">${L
-        ? `<li>🎧 <b>自動播放、每段只播一次</b>，不能暫停或重播；語速固定 1.0×。</li><li>Part 3/4 每段開播前有 ${PREVIEW_SEC} 秒預讀題目，聽完會唸出題目，每題約 8 秒作答時間。</li><li>💡 建議戴耳機。</li>`
+        ? `<li>🎧 <b>自動播放、每段只播一次</b>，不能暫停或重播；語速固定 1.0×。</li><li>Part 3/4 聽完會唸出題目，每題約 8 秒作答時間；<b>這組答完就能先看下一組題目</b>（跟正式考試一樣利用唸題時間預讀）。</li><li>💡 建議戴耳機。</li>`
         : '<li>📖 按下開始後計時（照正式考試比例），<b>不會暫停</b>，時間到自動交卷。</li><li>可以自由跳題、標記 🚩。</li>'}
         <li>📊 交卷後才看分數、各 Part 正確率和逐題詳解。</li></ul>
       <button class="btn-primary" id="exGo">開始</button>
@@ -317,7 +317,7 @@
           </tbody>
         </table>
         <ul class="rules">
-          <li>🎧 聽力<b>自動播放、每段只播一次</b>，不能暫停或重播，跟正式考試一樣；語速固定 1.0×。Part 3/4 每段開播前有 ${PREVIEW_SEC} 秒預讀題目。</li>
+          <li>🎧 聽力<b>自動播放、每段只播一次</b>，不能暫停或重播，跟正式考試一樣；語速固定 1.0×。Part 3/4 答完這組就能先看下一組題目。</li>
           <li>📖 閱讀 75 分鐘倒數，可以自由跳題、標記 🚩，時間到自動交卷。</li>
           <li>💡 建議戴耳機、預留完整 2 小時一次考完，成績最準。</li>
           <li>📊 分數依常見換算表估算，僅供參考；同一回重考會因為記得題目而偏高。</li>
@@ -427,6 +427,7 @@
         persist();
         document.querySelectorAll(`.eopt[data-num="${num}"]`).forEach((x) => x.classList.toggle('on', x === b));
         updateNav();
+        maybeAutoPeek(num);
       };
     });
   }
@@ -440,6 +441,27 @@
     const done = B.L.slice(0, E.li).reduce((a, x) => a + x.nums.length, 0);
     const mini = E.testId === MINI;
     const label = u.dir ? `Part ${u.dir} 說明` : `Part ${u.part}・${u.nums.length > 1 ? `Q${u.nums[0]}–${u.nums[u.nums.length - 1]}` : `Q${u.nums[0]}`}`;
+    const body = unitBody(u);
+    app().innerHTML = `
+      <div class="exam-bar">
+        <button class="icon-btn" id="exQuit" title="暫時離開">⏸</button>
+        <div class="grow"><b>🎧 ${mini ? '聽力小模考' : 'Listening'}</b> <small>${label}</small></div>
+        <div class="eb-prog"><small>${done}/${B.nL}</small></div>
+      </div>
+      <div class="progress" style="margin-bottom:12px"><div style="width:${(done / B.nL) * 100}%"></div></div>
+      <div class="ex-status" id="exStatus">${!u.dir && u.part >= 3 && PREVIEW_SEC ? `📖 預讀題目：<b id="exPv">${PREVIEW_SEC}</b> 秒後開始播放` : '🔊 播放中…'}</div>
+      <div id="exBody">${!u.dir && u.part >= 3 && peekIdx() >= 0 ? '<div class="peek-bar"><span>答完了嗎？可以先看下一組題目</span><button class="btn-ghost" id="exPeek">👀 先看下一組 →</button></div>' : ''}${body}</div>`;
+    $('#exQuit').onclick = quitDialog;
+    peeking = false;
+    if ($('#exPeek')) $('#exPeek').onclick = () => showPeek(true);
+    if (u.dir) $('#exSkip').onclick = nextUnit;
+    bindOptions();
+    wireGroup();
+    playUnit();
+  }
+
+  // 聽力單元的作答畫面（照片／選項／題組）
+  function unitBody(u) {
     let body = '';
     if (u.dir) {
       const d = X.directions[u.dir];
@@ -456,20 +478,33 @@
         <div class="exqs">${u.x.qs.map((q, k) => `
         <div class="exq"><div class="qline"><b>${u.nums[k]}.</b> ${T.multiline(q.q)}</div>${optionsHtml(u.nums[k], q.o, true)}</div>`).join('')}</div></div>`;
     }
-    app().innerHTML = `
-      <div class="exam-bar">
-        <button class="icon-btn" id="exQuit" title="暫時離開">⏸</button>
-        <div class="grow"><b>🎧 ${mini ? '聽力小模考' : 'Listening'}</b> <small>${label}</small></div>
-        <div class="eb-prog"><small>${done}/${B.nL}</small></div>
-      </div>
-      <div class="progress" style="margin-bottom:12px"><div style="width:${(done / B.nL) * 100}%"></div></div>
-      <div class="ex-status" id="exStatus">${!u.dir && u.part >= 3 ? `📖 預讀題目：<b id="exPv">${PREVIEW_SEC}</b> 秒後開始播放` : '🔊 播放中…'}</div>
-      ${body}`;
-    $('#exQuit').onclick = quitDialog;
-    if (u.dir) $('#exSkip').onclick = nextUnit;
+    return body;
+  }
+
+  // ── 先看下一組：Part 3/4 唸題目、作答停頓的時候，可以先讀（也可以先作答）下一組 ──
+  let peeking = false;
+  function peekIdx() {
+    for (let j = E.li + 1; j < B.L.length; j++) if (!B.L[j].dir) return B.L[j].part >= 3 ? j : -1;
+    return -1;
+  }
+  function showPeek(on) {
+    const u = B.L[E.li], j = peekIdx(), box = $('#exBody');
+    if (!box || j < 0) return;
+    peeking = on;
+    const v = B.L[j], range = (x) => `Q${x.nums[0]}–${x.nums[x.nums.length - 1]}`;
+    box.innerHTML = on
+      ? `<div class="peek-bar on"><span>👀 預覽下一組 <b>${range(v)}</b>・音檔還在播 ${range(u)}</span><button class="btn-ghost" id="exPeek">← 回本組</button></div>${unitBody(v)}`
+      : `<div class="peek-bar"><span>答完了嗎？可以先看下一組題目</span><button class="btn-ghost" id="exPeek">👀 先看下一組 →</button></div>${unitBody(u)}`;
+    $('#exPeek').onclick = () => showPeek(!peeking);
     bindOptions();
     wireGroup();
-    playUnit();
+  }
+  // 本組三題都選了 → 自動切到下一組題目
+  function maybeAutoPeek(num) {
+    if (!E || E.phase !== 'listening' || peeking) return;
+    const u = B.L[E.li];
+    if (u.dir || u.part < 3 || !u.nums.includes(num) || u.nums.some((n) => E.ans[n] == null)) return;
+    setTimeout(() => { if (E && E.phase === 'listening' && B.L[E.li] === u && !peeking) showPeek(true); }, 500);
   }
 
   async function playUnit() {
@@ -677,8 +712,9 @@
       num = +num;
       const inScope = E.mode === 'full' || (E.mode === 'listening' ? num <= 100 : num > 100);
       if (!inScope) return;
-      const p = (parts[part] = parts[part] || { c: 0, t: 0 });
+      const p = (parts[part] = parts[part] || { c: 0, t: 0, a: 0 });
       p.t++;
+      if (E.ans[num] != null) p.a++;
       if (E.ans[num] === q.a) { p.c++; if (num <= 100) lRaw++; else rRaw++; }
     });
     // 小模考題數較少，先換算成 100 題的比例再查表
@@ -807,5 +843,5 @@
 
   // 正在作答（聽力 / 閱讀畫面上才有 ⏸ 暫時離開鈕）
   const taking = () => !!E && onScreen && !!document.getElementById('exQuit');
-  window.Exam = { homeCard, bindHome, active: () => onScreen, taking, quitDialog };
+  window.Exam = { homeCard, bindHome, active: () => onScreen, taking, quitDialog, scale };
 })();
