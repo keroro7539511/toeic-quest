@@ -1605,6 +1605,13 @@
           banner: '🏃 <b>耐力訓練</b>：跟正式考試一樣只播一次，播完每題 8 秒作答、時間到自動送出，中間不看詳解。<b>先讀題目</b>；一題沒聽到就馬上猜，眼睛移到下一題。' });
       },
     },
+    // Part 3 耐力訓練：同 Part 4，考試模式連續作答
+    p3run: {
+      start(opts = {}) {
+        startSession({ modeKey: 'p3run', opts, exam: true, answerSec: 8, questions: groups(P3, opts.n || 4, p3Q, '聽對話'),
+          banner: '🏃 <b>Part 3 耐力訓練</b>：只播一次、播完每題 8 秒作答、自動送出。<b>第一題通常問主旨或地點，答案在開頭兩句</b>；細節題的答案通常照對話順序出現。' });
+      },
+    },
     // Part 5 計時快答：每題 20 秒倒數條＋整回合配速
     p5speed: {
       start(opts = {}) {
@@ -1630,10 +1637,12 @@
     },
     dict: { start() { startSession({ modeKey: 'dict', questions: leastSeen(DICT_POOL, 6).map(dictQ) }); } },
     gist: {
-      start(scene) {
+      start(arg) {
+        const scene = typeof arg === 'string' ? arg : null, opts = typeof arg === 'object' && arg ? arg : {};
         const pool = scene ? GIST.filter((x) => x.scene === scene) : GIST;
         if (!pool.length) { toast('開場題庫還在準備中'); return; }
-        startSession({ modeKey: 'gist', questions: leastSeen(pool, 10).map(gistQ) });
+        startSession({ modeKey: 'gist', opts: scene || opts, questions: leastSeen(pool, opts.n || 10).map(gistQ),
+          banner: scene ? '' : '🎯 <b>開場猜情境</b>：只聽開頭一兩句，判斷這是什麼場合、誰在說話、目的是什麼。Part 3/4 第一題（主旨、目的、身分）的答案幾乎都在開頭。' });
       },
     },
     scenes: { start() { renderScenes(); } },
