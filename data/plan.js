@@ -12,22 +12,24 @@
 //   - 錯題怪物 77 隻 → 每週 4–5 天固定清
 //   - 檢查點：12/26 模擬考第 2 回、1/23 第 3 回、2/13 重考第 1 回
 // v4（2026-12-04）：單字改成「每天 10 個新字＋到期複習全部做完」（約 8 分鐘），每天都排；其他項目微調讓平日維持約 30 分鐘
+// v5（2026-12-04）：模擬考聽力從第 15 分鐘開始掉分（Q1–40 七成，Q41–50 三成，Q71–100 約三成）→ 新增「聽力長跑」
+//   每週拉長：12 → 18 → 25 → 32 → 40 分鐘；第 5–8 週拆成 5–6、7–8 兩段；提醒加入恍神時的應對方法
 window.COACH_PLAN = {
-  version: 4,
+  version: 5,
   updated: '2026-12-04',
   start: '2026-12-04',          // 第 1 週從這天開始（每週 7 天）
   examDate: '2027-02-27',       // 預計考試日（可在 ⚙️ 設定改）
   target: 750,
   baseline: '2026-12-04 模擬考第 1 回：聽力 52/100（約 265 分）；閱讀做到第 139 題。新版粗估約 490（聽 275・讀 215）',
-  summary: '從目前約 490 分到 750 分要進步約 260 分。平日每天 30 分鐘、12 週大約 45 小時，照一般進步速度比較可能到 600–650；'
-    + '想衝 750，週末的「選做」項目盡量做。每次練完按「學習回報」貼給 Claude，課程會依成果調整。',
+  summary: '從目前約 490 分到 750 分要進步約 260 分。平日每天 30 分鐘、12 週大約 45 小時，照一般進步速度比較可能到 600–650；想衝 750，週末的「選做」項目盡量做。每次練完按「學習回報」貼給 Claude，課程會依成果調整。',
 
-  // 12 週課程：from/to 是第幾週；days 依星期幾（0=週日 … 6=週六）
+  // 課程：from/to 是第幾週；days 依星期幾（0=週日 … 6=週六）
   weeks: [
     {
       from: 1, to: 2, phase: '基礎期', theme: '聽力急救：開場抓主旨＋Part 2 陷阱',
       focus: [
         'Part 4 錯的題目多半是「目的／主旨／聽眾是誰」→ 答案在開頭一兩句',
+        '專注力：模擬考從第 15 分鐘開始掉分 → 週二、五、日「聽力長跑」12 分鐘',
         'Part 2 選項跟問句有同一個字或很像的字 → 先懷疑它',
         'Part 5 不要急：你平均 8.8 秒就作答，但只對一半，20 秒用完',
       ],
@@ -36,6 +38,9 @@ window.COACH_PLAN = {
         'Part 3/4 第一題幾乎都在問主旨、地點或身分：開頭兩句一定要專心聽。',
         'Part 2 正確答案常是反問、「我不確定」、「已經處理了」這類間接回答。',
         'Part 5 先看空格前後：前面是 the／a／所有格 → 名詞；修飾動詞 → 副詞。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
       ],
       days: {
         1: [
@@ -47,9 +52,8 @@ window.COACH_PLAN = {
           { mode: 'monster', min: 5 },
         ],
         2: [
+          { mode: 'listenrun', min: 12, why: '你的專注力約 15 分鐘，先練撐過 12 分鐘不恍神' },
           { mode: 'gist', n: 10, min: 3 },
-          { mode: 'p3run', n: 4, min: 6 },
-          { mode: 'part4', n: 2, min: 8, why: '錯的題目用「逐句精聽」找出答案在哪句' },
           { mode: 'vocab', min: 8 },
           { mode: 'monster', min: 5 },
         ],
@@ -68,10 +72,9 @@ window.COACH_PLAN = {
           { mode: 'vocab', min: 8 },
         ],
         5: [
-          { mode: 'p2trap', n: 15, min: 5 },
-          { mode: 'p3run', n: 4, min: 6 },
-          { mode: 'dict', min: 4, why: '聽寫找出漏聽的小字' },
-          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'listenrun', min: 12 },
+          { mode: 'p2trap', n: 12, min: 4 },
+          { mode: 'p5speed', n: 10, min: 4 },
           { mode: 'vocab', min: 8 },
         ],
         6: [
@@ -81,7 +84,7 @@ window.COACH_PLAN = {
           { mode: 'p7pace', n: 8, min: 8, optional: true },
         ],
         0: [
-          { mode: 'part4', n: 3, min: 10, why: '用逐句精聽複習這週的弱點' },
+          { mode: 'listenrun', min: 12 },
           { mode: 'monster', min: 6 },
           { mode: 'vocab', min: 8 },
           { mode: 'mini-reading', min: 20, optional: true },
@@ -94,12 +97,16 @@ window.COACH_PLAN = {
         '細節題會換句話說：錄音說 a refund，選項可能寫 money back',
         'Part 7 先看題目再回文章找答案，一題 1 分鐘',
         '12/26 第一個檢查點：完整模擬考第 2 回，200 題全部寫完',
+        '聽力長跑拉長到 18 分鐘',
       ],
       pass: 'Part 3/4 耐力 ≥ 60%・Part 7 配速 ≥ 65%',
       notes: [
         '細節題的答案通常照錄音順序出現：第 1 題在前段、第 3 題在後段。',
         'Part 7 問 NOT true 的題目最花時間，先跳過，最後再回來。',
         '看到 Look at the graphic，先看圖表有哪些欄位，錄音會講「另一欄」的資訊。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
       ],
       days: {
         1: [
@@ -110,8 +117,7 @@ window.COACH_PLAN = {
           { mode: 'vocab', min: 8 },
         ],
         2: [
-          { mode: 'p3run', n: 5, min: 7 },
-          { mode: 'part3', n: 2, min: 8, why: '用逐句精聽找換句話說' },
+          { mode: 'listenrun', min: 18 },
           { mode: 'vocab', min: 8 },
           { mode: 'monster', min: 5 },
         ],
@@ -129,10 +135,9 @@ window.COACH_PLAN = {
           { mode: 'monster', min: 5 },
         ],
         5: [
-          { mode: 'p4run', n: 6, min: 7 },
-          { mode: 'p7pace', n: 10, min: 10 },
+          { mode: 'listenrun', min: 18 },
+          { mode: 'p5speed', n: 10, min: 4 },
           { mode: 'vocab', min: 8 },
-          { mode: 'monster', min: 5 },
         ],
         6: [
           { mode: 'mini-reading', min: 20, why: '練閱讀時間分配' },
@@ -140,7 +145,7 @@ window.COACH_PLAN = {
           { mode: 'mini-listening', min: 15, optional: true },
         ],
         0: [
-          { mode: 'part4', n: 2, min: 8 },
+          { mode: 'listenrun', min: 18 },
           { mode: 'monster', min: 6 },
           { mode: 'vocab', min: 8 },
           { mode: 'p7pace', n: 10, min: 10, optional: true },
@@ -148,18 +153,21 @@ window.COACH_PLAN = {
       },
     },
     {
-      from: 5, to: 8, phase: '強化期', theme: 'Part 5 文法與速度＋長篇閱讀',
+      from: 5, to: 6, phase: '強化期', theme: 'Part 5 文法與速度＋長篇閱讀',
       focus: [
         'Part 5 錯在詞性和商用字（occurred、proceed、consecutive）：先判斷詞性再看意思',
         'Part 7 多篇閱讀：先看題目，標出要對照的兩篇',
         '聽力維持手感：每天至少一段耐力訓練',
-        '1/23 第二個檢查點：完整模擬考第 3 回',
+        '聽力長跑 25 分鐘',
       ],
       pass: 'Part 5 計時 ≥ 70%・Part 7 配速 ≥ 70%・耐力訓練 ≥ 65%',
       notes: [
         'Part 5 四個選項長得很像（同字根不同詞性）→ 文法題，看空格位置；意思都不同 → 單字題，看前後文。',
         '多篇閱讀每組有 1–2 題要同時看兩篇才答得出來，題目裡出現兩篇的關鍵字就是這種題。',
         '時態題先找時間詞：next month → 未來式、since 2019 → 現在完成式。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
       ],
       days: {
         1: [
@@ -169,11 +177,8 @@ window.COACH_PLAN = {
           { mode: 'vocab', min: 8 },
         ],
         2: [
-          { mode: 'p3run', n: 5, min: 7 },
-          { mode: 'part6', n: 1, min: 4 },
-          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'listenrun', min: 25 },
           { mode: 'vocab', min: 8 },
-          { mode: 'monster', min: 5 },
         ],
         3: [
           { mode: 'p2trap', n: 12, min: 4 },
@@ -201,10 +206,71 @@ window.COACH_PLAN = {
           { mode: 'monster', min: 5, optional: true },
         ],
         0: [
-          { mode: 'monster', min: 8 },
-          { mode: 'part3', n: 2, min: 8 },
+          { mode: 'listenrun', min: 25 },
           { mode: 'vocab', min: 8 },
+          { mode: 'monster', min: 6 },
           { mode: 'p7pace', n: 12, min: 12, optional: true },
+        ],
+      },
+    },
+    {
+      from: 7, to: 8, phase: '強化期', theme: 'Part 5 文法與速度＋長篇閱讀',
+      focus: [
+        'Part 5 錯在詞性和商用字（occurred、proceed、consecutive）：先判斷詞性再看意思',
+        'Part 7 多篇閱讀：先看題目，標出要對照的兩篇',
+        '聽力維持手感：每天至少一段耐力訓練',
+        '1/23 第二個檢查點：完整模擬考第 3 回',
+        '聽力長跑 32 分鐘',
+      ],
+      pass: 'Part 5 計時 ≥ 70%・Part 7 配速 ≥ 70%・耐力訓練 ≥ 65%',
+      notes: [
+        'Part 5 四個選項長得很像（同字根不同詞性）→ 文法題，看空格位置；意思都不同 → 單字題，看前後文。',
+        '多篇閱讀每組有 1–2 題要同時看兩篇才答得出來，題目裡出現兩篇的關鍵字就是這種題。',
+        '時態題先找時間詞：next month → 未來式、since 2019 → 現在完成式。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
+      ],
+      days: {
+        1: [
+          { mode: 'p5speed', n: 20, min: 7 },
+          { mode: 'p4run', n: 5, min: 6 },
+          { mode: 'p7pace', n: 10, min: 10 },
+          { mode: 'vocab', min: 8 },
+        ],
+        2: [
+          { mode: 'listenrun', min: 25 },
+          { mode: 'vocab', min: 8 },
+        ],
+        3: [
+          { mode: 'p2trap', n: 12, min: 4 },
+          { mode: 'p4run', n: 5, min: 6 },
+          { mode: 'p7pace', n: 12, min: 12 },
+          { mode: 'vocab', min: 8 },
+        ],
+        4: [
+          { mode: 'p3run', n: 5, min: 7 },
+          { mode: 'p5speed', n: 20, min: 7 },
+          { mode: 'part6', n: 1, min: 4 },
+          { mode: 'vocab', min: 8 },
+          { mode: 'monster', min: 5 },
+        ],
+        5: [
+          { mode: 'p4run', n: 6, min: 7 },
+          { mode: 'p7pace', n: 12, min: 12 },
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'vocab', min: 8 },
+        ],
+        6: [
+          { mode: 'mini-listening', min: 15 },
+          { mode: 'mini-reading', min: 20 },
+          { mode: 'vocab', min: 8 },
+          { mode: 'monster', min: 5, optional: true },
+        ],
+        0: [
+          { mode: 'listenrun', min: 32, why: '接近整份聽力的 70%' },
+          { mode: 'vocab', min: 8 },
+          { mode: 'monster', min: 6 },
         ],
       },
     },
@@ -215,12 +281,16 @@ window.COACH_PLAN = {
         '閱讀 75 分鐘：Part 5＋6 控制在 20 分鐘內，其餘全給 Part 7',
         '最後 5 分鐘沒寫完的題目全部先猜',
         '2/13 第三個檢查點：重考模擬考第 1 回',
+        '聽力長跑 40 分鐘＝整份聽力的長度',
       ],
       pass: '耐力訓練 ≥ 70%・Part 7 配速 ≥ 75%',
       notes: [
         '考試時一題卡住超過 1 分鐘就先猜、做記號，往下走。',
         '聽力題目播完就立刻看下一組題目，不要回頭想上一題。',
         '閱讀先做單篇，多篇放最後；分數一樣，單篇比較快。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
       ],
       days: {
         1: [
@@ -235,8 +305,7 @@ window.COACH_PLAN = {
           { mode: 'vocab', min: 8 },
         ],
         3: [
-          { mode: 'p3run', n: 6, min: 8 },
-          { mode: 'p4run', n: 6, min: 7 },
+          { mode: 'listenrun', min: 25 },
           { mode: 'vocab', min: 8 },
           { mode: 'monster', min: 5 },
         ],
@@ -257,76 +326,86 @@ window.COACH_PLAN = {
           { mode: 'vocab', min: 8 },
         ],
         0: [
-          { mode: 'monster', min: 8 },
+          { mode: 'listenrun', min: 40, why: '整份聽力 45 分鐘的長度' },
           { mode: 'vocab', min: 8 },
-          { mode: 'part4', n: 3, min: 10, optional: true },
+          { mode: 'monster', min: 8, optional: true },
         ],
       },
     },
     {
       from: 12, to: 12, phase: '衝刺期', theme: '考前調整：保持手感、不熬夜',
-      focus: ['每天輕量練習維持手感', '清掉剩下的錯題怪物', '考前一天不做新題，早點睡'],
-      notes: ['考試當天提早到考場，先聽點英文暖耳朵。', '答錯不倒扣，每一題都要填。'],
+      focus: [
+        '每天輕量練習維持手感',
+        '清掉剩下的錯題怪物',
+        '考前一天不做新題，早點睡',
+      ],
+      notes: [
+        '考試當天提早到考場，先聽點英文暖耳朵。',
+        '答錯不倒扣，每一題都要填。',
+        '聽力恍神了就馬上猜完這一組、眼睛移到下一組題目：放掉 1 組，不要賠上 3 組。',
+        '每組之間唸題目的時間：深呼吸一次、看下一組的三個題目，等於重新開機。',
+        '練聽力時手機放別的房間；偶爾用喇叭練，考場不是戴耳機。',
+      ],
       days: {
-        1: [{ mode: 'gist', n: 10, min: 3 }, { mode: 'p4run', n: 4, min: 5 }, { mode: 'p5speed', n: 10, min: 4 }, { mode: 'monster', min: 5 }, { mode: 'vocab', min: 8 }],
-        2: [{ mode: 'p3run', n: 4, min: 6 }, { mode: 'p7pace', n: 10, min: 10 }, { mode: 'vocab', min: 8 }],
-        3: [{ mode: 'p2trap', n: 12, min: 4 }, { mode: 'p4run', n: 4, min: 5 }, { mode: 'monster', min: 5 }, { mode: 'vocab', min: 8 }],
-        4: [{ mode: 'p5speed', n: 15, min: 5 }, { mode: 'part6', n: 1, min: 4 }, { mode: 'p7pace', n: 8, min: 8 }, { mode: 'vocab', min: 8 }],
-        5: [{ mode: 'p3run', n: 4, min: 6 }, { mode: 'p4run', n: 4, min: 5 }, { mode: 'monster', min: 5 }, { mode: 'vocab', min: 8 }],
-        6: [{ mode: 'mini-listening', min: 15 }, { mode: 'mini-reading', min: 20 }, { mode: 'vocab', min: 8 }],
-        0: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }],
+        1: [
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'p4run', n: 4, min: 5 },
+          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'monster', min: 5 },
+          { mode: 'vocab', min: 8 },
+        ],
+        2: [
+          { mode: 'listenrun', min: 25 },
+          { mode: 'vocab', min: 8 },
+        ],
+        3: [
+          { mode: 'p2trap', n: 12, min: 4 },
+          { mode: 'p4run', n: 4, min: 5 },
+          { mode: 'monster', min: 5 },
+          { mode: 'vocab', min: 8 },
+        ],
+        4: [
+          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'part6', n: 1, min: 4 },
+          { mode: 'p7pace', n: 8, min: 8 },
+          { mode: 'vocab', min: 8 },
+        ],
+        5: [
+          { mode: 'p3run', n: 4, min: 6 },
+          { mode: 'p4run', n: 4, min: 5 },
+          { mode: 'monster', min: 5 },
+          { mode: 'vocab', min: 8 },
+        ],
+        6: [
+          { mode: 'mini-listening', min: 15 },
+          { mode: 'mini-reading', min: 20 },
+          { mode: 'vocab', min: 8 },
+        ],
+        0: [
+          { mode: 'monster', min: 8 },
+          { mode: 'vocab', min: 8 },
+        ],
       },
     },
   ],
 
   // 特定日期（優先於每週菜單）：checkpoint = 檢查點，會顯示在首頁和課程總覽
   dates: {
-    '2026-12-04': {
-      title: '今天的練習已經完成，12 週課程明天正式開始',
-      blocks: [
-        { mode: 'p4run', n: 4, min: 6 },
-        { mode: 'p5speed', n: 15, min: 5 },
-        { mode: 'vocab', min: 8 },
-      ],
-    },
-    '2026-12-26': {
-      checkpoint: true, title: '檢查點 1：完整模擬考第 2 回',
-      targets: ['聽力 ≥ 300', 'Part 2 ≥ 19/25', 'Part 4 ≥ 12/30', '200 題全部作答'],
-      blocks: [{ mode: 'mock', min: 120, why: '找 2 小時不被打擾的時間，一次考完' }],
-    },
-    '2026-12-27': {
-      title: '檢討昨天的模擬考：到模擬考大廳點「詳解」，把錯題看過一遍',
-      blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }],
-    },
-    '2027-01-23': {
-      checkpoint: true, title: '檢查點 2：完整模擬考第 3 回',
-      targets: ['聽力 ≥ 340', '閱讀 ≥ 270', '總分 ≥ 610'],
-      blocks: [{ mode: 'mock', min: 120, why: '找 2 小時不被打擾的時間，一次考完' }],
-    },
-    '2027-01-24': {
-      title: '檢討昨天的模擬考：到模擬考大廳點「詳解」，把錯題看過一遍',
-      blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }],
-    },
-    '2027-02-13': {
-      checkpoint: true, title: '檢查點 3：重考模擬考第 1 回',
-      targets: ['總分 ≥ 680（重考會偏高，看完扣 30 分估實力）', '聽力 Part 4 ≥ 20/30'],
-      blocks: [{ mode: 'mock', min: 120, why: '跟 12/4 的第一次比較進步多少' }],
-    },
-    '2027-02-14': {
-      title: '檢討昨天的模擬考，最後兩週只補弱點',
-      blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }],
-    },
-    '2027-02-26': {
-      title: '考前一天：不做新題，早點睡',
-      blocks: [{ mode: 'gist', n: 10, min: 3, optional: true }, { mode: 'vocab', min: 8, optional: true }],
-    },
+    '2026-12-04': { title: '今天的練習已經完成，12 週課程明天正式開始', blocks: [{ mode: 'p4run', n: 4, min: 6 }, { mode: 'p5speed', n: 15, min: 5 }, { mode: 'vocab', min: 8 }] },
+    '2026-12-26': { checkpoint: true, title: '檢查點 1：完整模擬考第 2 回', targets: ['聽力 ≥ 300', 'Part 2 ≥ 19/25', 'Part 4 ≥ 12/30', '200 題全部作答'], blocks: [{ mode: 'mock', min: 120, why: '找 2 小時不被打擾的時間，一次考完' }] },
+    '2026-12-27': { title: '檢討昨天的模擬考：到模擬考大廳點「詳解」，把錯題看過一遍', blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }] },
+    '2027-01-23': { checkpoint: true, title: '檢查點 2：完整模擬考第 3 回', targets: ['聽力 ≥ 340', '閱讀 ≥ 270', '總分 ≥ 610'], blocks: [{ mode: 'mock', min: 120, why: '找 2 小時不被打擾的時間，一次考完' }] },
+    '2027-01-24': { title: '檢討昨天的模擬考：到模擬考大廳點「詳解」，把錯題看過一遍', blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }] },
+    '2027-02-13': { checkpoint: true, title: '檢查點 3：重考模擬考第 1 回', targets: ['總分 ≥ 680（重考會偏高，看完扣 30 分估實力）', '聽力 Part 4 ≥ 20/30'], blocks: [{ mode: 'mock', min: 120, why: '跟 12/4 的第一次比較進步多少' }] },
+    '2027-02-14': { title: '檢討昨天的模擬考，最後兩週只補弱點', blocks: [{ mode: 'monster', min: 8 }, { mode: 'vocab', min: 8 }] },
+    '2027-02-26': { title: '考前一天：不做新題，早點睡', blocks: [{ mode: 'gist', n: 10, min: 3, optional: true }, { mode: 'vocab', min: 8, optional: true }] },
     '2027-02-27': { title: '考試日，加油！答錯不倒扣，每一題都要填', blocks: [] },
   },
 
   newWordsPerDay: 10,
 
   // 各模式的達標線（近 3 次正確率超過會顯示「達標」）
-  goals: { p2trap: 85, p3run: 65, p4run: 60, p5speed: 75, p7pace: 70, gist: 80, part3: 70, part6: 70, vocab: 85 },
+  goals: { p2trap: 85, p3run: 65, p4run: 60, p5speed: 75, p7pace: 70, gist: 80, part3: 70, part6: 70, vocab: 85, listenrun: 65 },
 
   // 舊版相容：沒有 weeks 時用這裡
   phases: [{ name: '基礎期', fromWeek: 1, goal: '' }],

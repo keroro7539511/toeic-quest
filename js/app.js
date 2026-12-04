@@ -1231,7 +1231,7 @@
     q.chosenText = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null;
     const gained = record(q, correct);
     const last = s.results[s.results.length - 1];
-    if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; if (trap) last.trap = trap.kind; }
+    if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; last.t = Date.now() - s.started; if (trap) last.trap = trap.kind; }
     if (s.onAnswer) s.onAnswer(s);
     if (s.adapt) s.adapt(s);
     const qc = document.querySelector('.qcard'); if (qc) qc.classList.add('answered');
@@ -1357,7 +1357,7 @@
       if (!g.redo) {
         gained += record(sub, ok);
         const last = s.results[s.results.length - 1];
-        last.chosen = choice != null ? sub.options[choice] : null; last.ms = Math.round(ms / g.subs.length); last.gi = s.i;
+        last.chosen = choice != null ? sub.options[choice] : null; last.ms = Math.round(ms / g.subs.length); last.gi = s.i; last.t = Date.now() - s.started;
       }
       if (ok) right++;
     });
@@ -1477,6 +1477,34 @@
     }
   }
 
+  // ── 專注力曲線：每 5 分鐘一段的正確率；「掉分點」＝第一段比前 10 分鐘平均低 20 個百分點以上（至少 3 題）──
+  const ATT_MIN = 5;
+  function curveOf(items) {   // items: [{ t: 經過毫秒, ok: true/false }]
+    const out = [];
+    for (const it of items) { const k = Math.floor(it.t / (ATT_MIN * 60000)); out[k] = out[k] || [0, 0]; out[k][1]++; if (it.ok) out[k][0]++; }
+    for (let i = 0; i < out.length; i++) out[i] = out[i] || [0, 0];
+    // 最後一段題數太少（不到 3 題）就併進前一段，避免 1 題就顯示 0% 或 100%
+    if (out.length > 1 && out[out.length - 1][1] < 3) { const l = out.pop(); out[out.length - 1] = [out[out.length - 1][0] + l[0], out[out.length - 1][1] + l[1]]; }
+    return out;
+  }
+  function dropAt(curve) {
+    const base = curve.slice(0, 2).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
+    if (base[1] < 4) return null;
+    const b = base[0] / base[1];
+    for (let i = 2; i < curve.length; i++) if (curve[i][1] >= 3 && curve[i][0] / curve[i][1] <= b - 0.2) return i * ATT_MIN;
+    return null;
+  }
+  function curveHtml(curve, title = '🧠 專注力曲線（每 5 分鐘）') {
+    if (!curve || curve.length < 2) return '';
+    const drop = dropAt(curve);
+    return `<div class="att"><div class="att-hd"><b>${title}</b><small>${drop != null ? `約第 <b>${drop}</b> 分鐘開始掉分` : '沒有明顯掉分 👍'}</small></div>
+      <div class="att-bars">${curve.map(([c, t], i) => {
+        const pct = t ? Math.round((c / t) * 100) : 0;
+        return `<div class="att-col${drop != null && i * ATT_MIN >= drop ? ' low' : ''}" title="${i * ATT_MIN}–${(i + 1) * ATT_MIN} 分：${c}/${t}"><span>${t ? pct + '%' : '—'}</span><i style="height:${t ? Math.max(4, pct) : 0}%"></i><small>${i * ATT_MIN}′</small></div>`;
+      }).join('')}</div></div>`;
+  }
+  const curveText = (curve) => curve.map(([c, t], i) => `${i * ATT_MIN}-${(i + 1) * ATT_MIN}分 ${t ? Math.round((c / t) * 100) + '%' : '—'}(${c}/${t})`).join('｜');
+
   // ── 每回合紀錄（學習回報用）──
   function logSession(s) {
     if (!s || s.logged || !s.results.length || s.boss) return;
@@ -1496,6 +1524,7 @@
       const h1 = res.filter((r) => r.gi < cut), h2 = res.filter((r) => r.gi >= cut);
       e.half = [h1.filter((r) => r.correct).length, h1.length, h2.filter((r) => r.correct).length, h2.length];
       e.blank = res.filter((r) => r.chosen == null).length;
+      if (s.usedMs > 8 * 60000) { e.curve = curveOf(res.map((r) => ({ t: r.t || 0, ok: r.correct }))); e.drop = dropAt(e.curve); }
     }
     e.wrong = res.filter((r) => !r.correct).slice(0, 15).map((r) => [r.q.id, r.chosen == null ? null : String(r.chosen).slice(0, 60), r.trap || null]);
     S.log.push(e);
@@ -1528,6 +1557,7 @@
     }
     const last = S.log[S.log.length - 1];
     if (last && last.ts && s.logged && Date.now() - last.ts < 5000) {
+      if (last.curve) extra += curveHtml(last.curve);
       if (last.half) {
         const [c1, t1, c2, t2] = last.half, p1 = Math.round((c1 / t1) * 100), p2 = Math.round((c2 / t2) * 100);
         extra += `<p>🏃 前半 <b>${c1}/${t1}</b>（${p1}%）・後半 <b>${c2}/${t2}</b>（${p2}%）${t2 && p2 < p1 - 15 ? '<br><small>後半明顯掉分：專注力還撐不住，下一題沒聽到就先猜、馬上看下一題。</small>' : ''}</p>`;
@@ -1728,6 +1758,15 @@
       },
     },
     // Part 3 耐力訓練：同 Part 4，考試模式連續作答
+    // 聽力長跑：Part 3 → Part 4 連續播（考試模式），練專注力撐久一點；opts.min = 目標分鐘數（一組約 80 秒）
+    listenrun: {
+      start(opts = {}) {
+        const min = opts.min || 12, sets = Math.max(4, Math.round((min * 60) / 80)), n3 = Math.ceil(sets * 0.55);
+        startSession({ modeKey: 'listenrun', opts, exam: true, answerSec: 8,
+          questions: [...groups(P3, n3, p3Q, '聽對話'), ...groups(P4, sets - n3, p4Q, '聽獨白')],
+          banner: `🏃‍♂️ <b>聽力長跑 ${min} 分鐘</b>（${sets} 組）：考試模式連續播。<b>發現自己恍神，馬上猜完這組、看下一組題目</b>，放掉 1 組，不要賠上 3 組。結束後會看到你的專注力曲線。` });
+      },
+    },
     p3run: {
       start(opts = {}) {
         startSession({ modeKey: 'p3run', opts, exam: true, answerSec: 8, questions: groups(P3, opts.n || 4, p3Q, '聽對話'),
@@ -2085,7 +2124,7 @@
     skillOf, skillLabel, PARTS7, PART_LABEL, LEVEL_RATING, masteredCount, WORDS,
     // 給 js/coach.js（個人教練、學習回報）使用
     MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
-    queueWords,
+    queueWords, curveOf, dropAt, curveHtml, curveText,
     vocabStatus: () => ({ newCount: vocabDay().newCount, quota: newQuota(), due: dueWords().length, done: vocabDoneToday(), left: newWords().length }),
     replaceState(data) { S = merge(defaultState(), data || {}); save(); },
   };

@@ -438,6 +438,9 @@
     onScreen = true;
     T.Speech.rateOverride = 1;
     const u = B.L[E.li];
+    E.ut = E.ut || {};
+    E.ut[E.li] = Date.now();   // 這一段開始的時間（算專注力曲線用）
+    persist();
     const done = B.L.slice(0, E.li).reduce((a, x) => a + x.nums.length, 0);
     const mini = E.testId === MINI;
     const label = u.dir ? `Part ${u.dir} 說明` : `Part ${u.part}・${u.nums.length > 1 ? `Q${u.nums[0]}–${u.nums[u.nums.length - 1]}` : `Q${u.nums[0]}`}`;
@@ -724,8 +727,9 @@
     const entry = {
       date: T.today(), testId: E.testId, mode: E.mode, spec: E.spec, lN: B.nL, rN: B.nR, lRaw, rRaw, L, R,
       total: L != null && R != null ? L + R : null, parts, ans: E.ans, perm: E.perm,
-      minutes: Math.round((Date.now() - E.started) / 60000), ts: Date.now(),
+      minutes: Math.round((Date.now() - E.started) / 60000), ts: Date.now(), ut: E.ut || null,
     };
+    { const lc = listeningCurve(entry, B); if (lc && !lc.est) { entry.lcurve = lc.curve; entry.ldrop = T.dropAt(lc.curve); } }
     S.exams.push(entry);
     if (T.markTask) { T.rollTasks(); T.markTask(E.testId === MINI ? 'mini-' + E.mode : 'mock'); }
     const xp = E.testId === MINI ? 60 : E.mode === 'full' ? 300 : 150;
@@ -737,6 +741,31 @@
     report(entry, true, xp);
     const after = T.levelInfo(S.xp).level;
     if (after > before) setTimeout(() => T.showLevelUp(after), 800);
+  }
+
+  // 聽力專注力曲線：用每段開始的時間（段與段之間最多算 150 秒，暫停離開的時間不算）；
+  // 舊紀錄沒有時間，完整模擬考依題號估算（Part 1 約 0–4 分、Part 2 4–11、Part 3 11–29、Part 4 29–46）
+  function listeningCurve(entry, Bx) {
+    if (!T.curveOf || entry.mode === 'reading') return null;
+    const items = [];
+    if (entry.ut && Object.keys(entry.ut).length >= Bx.L.length / 2) {
+      let t = 0, prev = null;
+      Bx.L.forEach((u, i) => {
+        const at = entry.ut[i];
+        if (at != null) { if (prev != null) t += Math.min(150000, Math.max(0, at - prev)); prev = at; }
+        u.nums.forEach((n) => items.push({ t, ok: entry.ans[n] === Bx.Q[n].q.a }));
+      });
+      return { curve: T.curveOf(items), est: false };
+    }
+    if (entry.testId === MINI) return null;
+    const span = { 1: [0, 4], 2: [4, 11], 3: [11, 29], 4: [29, 46] }, cnt = {}, idx = {};
+    Object.entries(Bx.Q).forEach(([n, { part }]) => { if (n <= 100) cnt[part] = (cnt[part] || 0) + 1; });
+    Object.entries(Bx.Q).forEach(([n, { part, q }]) => {
+      if (n > 100) return;
+      const k = (idx[part] = (idx[part] || 0) + 1) - 1, [a, b] = span[part];
+      items.push({ t: (a + ((b - a) * k) / cnt[part]) * 60000, ok: entry.ans[n] === q.a });
+    });
+    return { curve: T.curveOf(items), est: true };
   }
 
   function report(entry, fresh, xp) {
@@ -772,6 +801,7 @@
       <div class="card">
         <h3 style="margin-top:0">各 Part 正確率</h3>
         <table class="gtable ptable"><tbody>${partRows}</tbody></table>
+        ${(() => { const lc = listeningCurve(entry, B); return lc ? T.curveHtml(lc.curve, `🧠 聽力專注力曲線${lc.est ? '（舊紀錄，依題號估算時間）' : ''}`) : ''; })()}
         <h3>🎯 建議加強</h3>
         <ul class="rules">${weak.map(([p, r]) => `<li><b>Part ${p} ${PART_NAMES[p]}</b>（${Math.round(r * 100)}%）→ 到首頁的練習模式多練：<button class="link" data-practice="${PART_MODE[p]}">去練習</button></li>`).join('')}</ul>
       </div>
@@ -844,5 +874,5 @@
 
   // 正在作答（聽力 / 閱讀畫面上才有 ⏸ 暫時離開鈕）
   const taking = () => !!E && onScreen && !!document.getElementById('exQuit');
-  window.Exam = { homeCard, bindHome, active: () => onScreen, taking, quitDialog, scale };
+  window.Exam = { homeCard, bindHome, active: () => onScreen, taking, quitDialog, scale, listeningCurve: (e) => listeningCurve(e, build(e.testId, e.spec)) };
 })();

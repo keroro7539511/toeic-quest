@@ -775,3 +775,16 @@ body:has(.auth) .topbar { display: none; }
 .fam i { color: var(--muted); font-size: 12px; }
 .opt.idk { border-style: dashed; color: var(--muted); }
 .opt.idk .letter { background: transparent; }
+
+/* ── 專注力曲線 ── */
+.att { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.att-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.att-hd small b { color: var(--ng); }
+.att-bars { display: flex; align-items: flex-end; gap: 6px; height: 110px; }
+.att-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.att-col i { display: block; width: 100%; max-width: 34px; border-radius: 6px 6px 2px 2px; background: var(--primary); }
+.att-col.low i { background: var(--ng); opacity: .8; }
+.att-col span { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.att-col small { font-size: 10.5px; }
+.coach-focus { font-size: 13px; margin-bottom: 8px; }
+.coach-focus b { color: var(--fire); }

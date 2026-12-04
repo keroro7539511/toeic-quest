@@ -10,6 +10,7 @@
 
   const BLOCKS = {
     p2trap: ['🪤', 'Part 2 陷阱特訓', (n) => `${n} 題`],
+    listenrun: ['🏃‍♂️', '聽力長跑', (n, b) => `Part 3＋4 連續 ${b.min} 分鐘・練專注力`],
     p3run: ['🏃', 'Part 3 耐力訓練', (n) => `連續 ${n} 組・只播一次`],
     p4run: ['🏃', 'Part 4 耐力訓練', (n) => `連續 ${n} 組・只播一次`],
     p5speed: ['⏱️', 'Part 5 計時快答', (n) => `${n} 題・每題 20 秒`],
@@ -71,6 +72,18 @@
     return n ? Math.round((c / n) * 100) : null;
   }
 
+  // 最近一次有專注力曲線的紀錄（聽力長跑／耐力訓練超過 8 分鐘、或有計時的模擬考）
+  function lastFocus() {
+    const a = S().log.filter((e) => e.curve).map((e) => ({ ts: e.ts, drop: e.drop, len: e.curve.length * 5, what: NAME[e.mode] }));
+    const b = S().exams.filter((e) => e.lcurve).map((e) => ({ ts: e.ts, drop: e.ldrop, len: e.lcurve.length * 5, what: e.testId === 'MINI' ? '聽力小模考' : '模擬考' }));
+    return [...a, ...b].sort((x, y) => x.ts - y.ts).pop() || null;
+  }
+  function focusLine() {
+    const f = lastFocus();
+    if (!f) return '<div class="coach-focus">🧠 專注力：模擬考第 1 回約第 <b>15</b> 分鐘開始掉分（目標：撐完 45 分鐘）</div>';
+    return `<div class="coach-focus">🧠 專注力：上次${esc(f.what)}${f.drop != null ? `約第 <b>${f.drop}</b> 分鐘開始掉分` : `<b>${f.len} 分鐘都沒有明顯掉分</b> 👍`}（目標：撐完 45 分鐘）</div>`;
+  }
+
   function card() {
     const left = daysLeft(), ph = phase(), est = T.estimate(), tp = todayPlan(), wp = weekPlan();
     const list = menu(), need = list.filter((b) => !b.optional);
@@ -87,6 +100,7 @@
       </div>
       <div class="coach-goal">🎯 本週主題：<b>${esc(ph.goal)}</b>${wp && wp.focus ? `<ul>${wp.focus.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</div>
       <div class="coach-score">目標 <b>${PLAN.target}</b>・目前粗估 <b>${est.total ?? '—'}</b>${est.total != null && est.total < PLAN.target ? `・還差 ${PLAN.target - est.total}` : ''}${cp ? `<br>🚩 下一個檢查點：${md(cp[0])} ${esc(cp[1].title)}（${Math.round((dnum(cp[0]) - dnum(T.today())) / dayMs)} 天後）` : ''}</div>
+      ${focusLine()}
       ${tp.title ? `<div class="coach-day">📌 ${esc(tp.title)}</div>` : ''}
       <div class="tasks-hd"><b>📋 今天的菜單</b><span class="${n === need.length && need.length ? 'all' : ''}">${need.length ? (n === need.length ? '全部完成 🎉' : `${n}/${need.length}・約 ${mins} 分鐘`) : '今天休息'}</span></div>
       ${list.map((b) => {
@@ -95,7 +109,7 @@
         const chip = acc == null ? '' : `<span class="acc-chip ${goal && acc >= goal ? 'hit' : ''}" title="最近 3 次正確率${goal ? `・達標線 ${goal}%` : ''}">${acc}%${goal && acc >= goal ? ' 達標' : ''}</span>`;
         return `<button class="task${ok ? ' done' : ''}${b.optional ? ' opt' : ''}" data-coach="${esc(b.mode)}">
           <span class="t-ic">${ok ? '✅' : ic}</span>
-          <span class="t-tx">${b.optional ? '<em>選做</em> ' : ''}${esc(nm)}<small>${esc(sub(b.n))}${b.min ? `・${b.min} 分` : ''}${b.why ? `｜${esc(b.why)}` : ''}</small></span>
+          <span class="t-tx">${b.optional ? '<em>選做</em> ' : ''}${esc(nm)}<small>${esc(sub(b.n, b))}${b.min && b.mode !== 'listenrun' ? `・${b.min} 分` : ''}${b.why ? `｜${esc(b.why)}` : ''}</small></span>
           ${chip}<span class="t-go">${ok ? '' : '›'}</span></button>`;
       }).join('')}
       ${note ? `<div class="coach-note">💡 ${esc(note)}</div>` : ''}
@@ -131,7 +145,7 @@
     const b = menu().find((x) => x.mode === mode) || {};
     if (mode === 'mini-listening' || mode === 'mini-reading') return $(mode === 'mini-listening' ? '#miniL' : '#miniR')?.click();
     if (mode === 'mock') return $('#examCard')?.click();
-    if (T.MODES[mode]) T.MODES[mode].start(b.n ? { n: b.n } : {});
+    if (T.MODES[mode]) T.MODES[mode].start({ ...(b.n ? { n: b.n } : {}), ...(mode === 'listenrun' ? { min: b.min } : {}) });
   }
 
   function bind() {
@@ -170,6 +184,7 @@
         if (e.trapQ != null) bits.push(`陷阱題 ${e.trapQ}・掉入 ${e.trap}`);
         if (e.half) bits.push(`前半 ${e.half[0]}/${e.half[1]}・後半 ${e.half[2]}/${e.half[3]}`);
         if (e.blank) bits.push(`沒作答 ${e.blank}`);
+        if (e.curve) bits.push(`專注力 ${T.curveText(e.curve)}・掉分點 ${e.drop != null ? `第 ${e.drop} 分` : '無'}`);
         L.push('- ' + bits.join('｜'));
       }
       const wrong = logs.flatMap((e) => e.wrong || []);
@@ -186,6 +201,7 @@
       L.push('', '■ 模擬考');
       for (const x of exams) {
         const parts = Object.keys(x.parts).sort().map((p) => `P${p} ${x.parts[p].c}/${x.parts[p].t}`).join('、');
+        if (x.lcurve) L.push(`  聽力專注力：${T.curveText(x.lcurve)}・掉分點 ${x.ldrop != null ? `第 ${x.ldrop} 分` : '無'}`);
         L.push(`- ${x.date} ${x.testId === 'MINI' ? '小模考' : x.testId}（${x.mode}）聽 ${x.L ?? '—'}・讀 ${x.R ?? '—'}${x.total != null ? `・總 ${x.total}` : ''}｜${parts}｜作答 ${Object.keys(x.ans || {}).length} 題`);
       }
     }
