@@ -14,7 +14,7 @@
     p4run: ['🏃', 'Part 4 耐力訓練', (n) => `連續 ${n} 組・只播一次`],
     p5speed: ['⏱️', 'Part 5 計時快答', (n) => `${n} 題・每題 20 秒`],
     p7pace: ['📰', 'Part 7 配速閱讀', (n) => `約 ${n} 題・每題 1 分鐘`],
-    vocab: ['📚', '單字', (n) => `${n} 個`],
+    vocab: ['📚', '單字', () => { const v = T.vocabStatus(); return `今日新字 ${v.newCount}/${v.quota}・待複習 ${v.due}`; }],
     part1: ['📷', 'Part 1 看圖描述', () => '6 題'],
     part2: ['🎧', 'Part 2 應答', () => '10 題'],
     part3: ['💬', 'Part 3 對話（可重播、逐句精聽）', (n) => `${n} 組`],
@@ -60,7 +60,8 @@
     return { blocks: (wp && wp.days[dow]) || (PLAN.days || {})[dow] || [] };
   };
   const menu = () => todayPlan().blocks || [];
-  const done = (mode) => { T.rollTasks(); return !!S().tasks.done[mode]; };
+  // 單字要「今天的新字都學了＋到期的複習都做完」才算完成
+  const done = (mode) => { T.rollTasks(); return mode === 'vocab' ? T.vocabStatus().done : !!S().tasks.done[mode]; };
   const nextCheckpoint = () => Object.entries(PLAN.dates || {}).filter(([d, x]) => x.checkpoint && d >= T.today()).sort()[0];
 
   // 某模式最近 3 次的正確率
@@ -194,7 +195,8 @@
     L.push(`粗估分數：聽 ${e.l ?? '—'}・讀 ${e.r ?? '—'}・總 ${e.total ?? '—'}`);
     const tr = st.traps;
     L.push(`Part 2 陷阱累計：${tr.seen} 題陷阱題，掉入 ${tr.fell} 次（同字 ${tr.same}・相似音 ${tr.sound}・Yes/No ${tr.yesno}）`);
-    L.push(`單字：熟練 ${T.masteredCount()}/${T.WORDS.length}・到期待複習 ${T.dueWords().length}・錯題怪物 ${Object.keys(st.mistakes).length} 隻（今天到期 ${T.dueMistakeCount()}）`);
+    const vs = T.vocabStatus();
+    L.push(`單字：今日新字 ${vs.newCount}/${vs.quota}・熟練 ${T.masteredCount()}/${T.WORDS.length}・到期待複習 ${vs.due}・錯題怪物 ${Object.keys(st.mistakes).length} 隻（今天到期 ${T.dueMistakeCount()}）`);
     const days = [];
     for (let i = 6; i >= 0; i--) {
       const d = T.addDays(T.today(), -i), h = st.history[d];

@@ -54,7 +54,8 @@
     log: [],          // 每回合練習紀錄（給學習回報用）{ ts, d, mode, n, c, sec, avg, slow, trap, half, wrong }
     traps: { seen: 0, fell: 0, same: 0, sound: 0, yesno: 0 },   // Part 2 陷阱統計
     reportAt: null,   // 上次產生學習回報的時間（ms）
-    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true, examDate: null },
+    vocabDay: { date: null, newCount: 0 },   // 今天已經學了幾個新字
+    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true, examDate: null, newWords: null },
   });
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
   function merge(base, over) {
@@ -415,7 +416,13 @@
   const INTERVALS = [0, 1, 2, 4, 7, 15, 30];
   const dueWords = () => WORDS.filter((w) => S.srs[w.id] && S.srs[w.id].due <= today());
   const newWords = () => WORDS.filter((w) => !S.srs[w.id]);
+  // ── 每天固定新字數（預設 10）＋當天到期的複習全部做完 ──
+  const newQuota = () => Math.max(0, S.settings.newWords ?? (window.COACH_PLAN || {}).newWordsPerDay ?? 10);
+  const vocabDay = () => { if (S.vocabDay.date !== today()) S.vocabDay = { date: today(), newCount: 0 }; return S.vocabDay; };
+  const newLeft = () => Math.max(0, newQuota() - vocabDay().newCount);
+  const vocabDoneToday = () => newLeft() === 0 && dueWords().length === 0;
   function srsUpdate(w, correct) {
+    if (!S.srs[w.id]) vocabDay().newCount++;
     const s = S.srs[w.id] || { box: 0 };
     s.box = correct ? Math.min(s.box + 1, INTERVALS.length - 1) : 0;
     s.due = addDays(today(), INTERVALS[s.box]);
@@ -1570,12 +1577,17 @@
   // ───────────────────────── 模式 ─────────────────────────
   const MODES = {
     vocab: {
+      // 一回合：到期複習最多 40 個（太多就分幾回合做）＋今天剩下的新字名額（基礎級別優先）
       start(opts = {}) {
-        const n = opts.n || 10;
-        const due = shuffle(dueWords()).slice(0, n);
-        let words = due.concat(shuffle(newWords()).sort((a, b) => a.tier - b.tier).slice(0, n - due.length));
-        if (!words.length) { words = shuffle(WORDS).slice(0, n); toast('全部單字都學過了，隨機複習一輪！'); }
-        startSession({ modeKey: 'vocab', opts, questions: words.map((w) => vocabQ(w, vocabKindFor(w), true)) });
+        const due = shuffle(dueWords()).slice(0, 40);
+        const fresh = shuffle(newWords()).sort((a, b) => a.tier - b.tier).slice(0, newLeft());
+        const words = shuffle([...due, ...fresh]);
+        if (!words.length) {
+          toast(newWords().length ? `今天的 ${newQuota()} 個新字和複習都完成了 🎉 明天再來` : '全部單字都學過了 🎉');
+          markTask('vocab'); save(); renderHome(); return;
+        }
+        startSession({ modeKey: 'vocab', opts, questions: words.map((w) => vocabQ(w, vocabKindFor(w), true)),
+          banner: `📚 今日新字 <b>${vocabDay().newCount}/${newQuota()}</b>・本回合複習 <b>${due.length}</b> 個${dueWords().length > due.length ? `（還有 ${dueWords().length - due.length} 個，下一回合再做）` : ''}` });
       },
     },
     part5: { start() { startSession({ modeKey: 'part5', questions: singles(P5, 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5') }); } },
@@ -1712,7 +1724,7 @@
   function renderHome() {
     session = null; stopTimer(); Speech.stop(); rollDaily();
     const li = levelInfo(S.xp), rk = rankOf(li.level), streak = currentStreak(), est = estimate();
-    const due = dueWords().length, nw = newWords().length, mons = Object.keys(S.mistakes).length;
+    const due = dueWords().length, mons = Object.keys(S.mistakes).length;
     const goal = S.settings.dailyGoal, done = Math.min(S.daily.count, goal);
     const boss = bossFor(S.bossesDefeated + 1);
     const badgeCount = Object.keys(S.badges).length;
@@ -1771,7 +1783,7 @@
 
       <h2 class="sec-title">📖 閱讀練習</h2>
       <section class="modes">
-        ${mode('vocab', '📚', '單字冒險', `待複習 ${due}・新字 ${nw}`)}
+        ${mode('vocab', '📚', '單字冒險', `今日新字 ${vocabDay().newCount}/${newQuota()}・待複習 ${due}`)}
         ${mode('part5', '✏️', '文法快答', `Part 5・${P5.length} 題`)}
         ${mode('part6', '📄', '短文填空', `Part 6・${P6.length} 篇`)}
         ${mode('part7', '📰', '閱讀測驗', `Part 7・${P7.length} 組`)}
@@ -1869,6 +1881,7 @@
       <label class="setting"><span>Part 3/4 預讀倒數</span>
         <select id="setPreview">${[[0, '關閉'], [5, '5 秒'], [10, '10 秒'], [15, '15 秒（建議）'], [20, '20 秒'], [30, '30 秒']].map(([v, t]) => `<option value="${v}" ${st.preview === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="setting"><span>預計考試日期</span><input type="date" id="setExam" value="${esc(st.examDate || (window.COACH_PLAN || {}).examDate || '')}"></label>
+      <label class="setting"><span>每天新單字 <small>到期的複習另外算</small></span><input type="number" id="setNewWords" min="0" max="50" value="${newQuota()}"></label>
       <label class="setting"><span>每日目標題數</span><input type="number" id="setGoal" min="5" max="200" value="${st.dailyGoal}"></label>
       <label class="setting"><span>音效</span><input type="checkbox" id="setSound" ${st.sound ? 'checked' : ''}></label>
       <label class="setting"><span>自動調整難度 <small>依實力挑題，答對率維持約 80%</small></span><input type="checkbox" id="setAdaptive" ${st.adaptive !== false ? 'checked' : ''}></label>
@@ -1885,6 +1898,7 @@
     $('#setGoal').onchange = (e) => { st.dailyGoal = Math.max(5, Math.min(200, +e.target.value || 30)); save(); };
     $('#setSound').onchange = (e) => { st.sound = e.target.checked; save(); };
     $('#setAdaptive').onchange = (e) => { st.adaptive = e.target.checked; save(); };
+    $('#setNewWords').onchange = (e) => { st.newWords = Math.max(0, Math.min(50, Math.round(+e.target.value) || 0)); save(); };
     $('#setExam').onchange = (e) => { st.examDate = e.target.value || null; save(); };
     $('#setPreview').onchange = (e) => { st.preview = +e.target.value; save(); };
     $('#setAi').onchange = (e) => { st.aiVoice = e.target.checked; save(); };
@@ -1959,6 +1973,7 @@
     skillOf, skillLabel, PARTS7, PART_LABEL, LEVEL_RATING, masteredCount, WORDS,
     // 給 js/coach.js（個人教練、學習回報）使用
     MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
+    vocabStatus: () => ({ newCount: vocabDay().newCount, quota: newQuota(), due: dueWords().length, done: vocabDoneToday(), left: newWords().length }),
     replaceState(data) { S = merge(defaultState(), data || {}); save(); },
   };
 
