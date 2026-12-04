@@ -196,7 +196,7 @@
     const tr = st.traps;
     L.push(`Part 2 陷阱累計：${tr.seen} 題陷阱題，掉入 ${tr.fell} 次（同字 ${tr.same}・相似音 ${tr.sound}・Yes/No ${tr.yesno}）`);
     const vs = T.vocabStatus();
-    L.push(`單字：今日新字 ${vs.newCount}/${vs.quota}・熟練 ${T.masteredCount()}/${T.WORDS.length}・到期待複習 ${vs.due}・錯題怪物 ${Object.keys(st.mistakes).length} 隻（今天到期 ${T.dueMistakeCount()}）`);
+    L.push(`單字：今日新字 ${vs.newCount}/${vs.quota}・錯題來的優先單字還有 ${Object.keys(st.vocabQueue || {}).filter((id) => !st.srs[id]).length} 個・熟練 ${T.masteredCount()}/${T.WORDS.length}・到期待複習 ${vs.due}・錯題怪物 ${Object.keys(st.mistakes).length} 隻（今天到期 ${T.dueMistakeCount()}）`);
     const days = [];
     for (let i = 6; i >= 0; i--) {
       const d = T.addDays(T.today(), -i), h = st.history[d];

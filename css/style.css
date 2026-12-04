@@ -764,3 +764,14 @@ body:has(.auth) .topbar { display: none; }
 .cw ul { margin: 4px 0; padding-left: 18px; color: var(--muted); }
 .cw-pass { font-size: 12.5px; color: var(--ok); margin-top: 4px; }
 .cw-cp { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--fire) 12%, transparent); font-weight: 700; }
+
+/* ── 單字：學習卡、不知道、字根家族 ── */
+.learn { text-align: left; }
+.learn .big { font-size: 30px; }
+.learn-zh { font-size: 20px; font-weight: 800; margin: 6px 0 10px; color: var(--primary); }
+.learn .ex { margin-top: 6px; }
+.fam { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 10%, transparent); font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.fam span { white-space: nowrap; }
+.fam i { color: var(--muted); font-size: 12px; }
+.opt.idk { border-style: dashed; color: var(--muted); }
+.opt.idk .letter { background: transparent; }

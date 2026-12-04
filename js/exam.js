@@ -716,6 +716,7 @@
       p.t++;
       if (E.ans[num] != null) p.a++;
       if (E.ans[num] === q.a) { p.c++; if (num <= 100) lRaw++; else rRaw++; }
+      else if (E.ans[num] != null && part >= 3 && T.queueWords) T.queueWords(part, q, q.o[E.ans[num]]);   // 答錯的題目 → 單字排進優先學
     });
     // 小模考題數較少，先換算成 100 題的比例再查表
     const L = E.mode !== 'reading' ? scale(Math.round((lRaw * 100) / B.nL), 'L') : null;

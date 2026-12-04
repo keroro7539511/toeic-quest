@@ -55,6 +55,7 @@
     traps: { seen: 0, fell: 0, same: 0, sound: 0, yesno: 0 },   // Part 2 陷阱統計
     reportAt: null,   // 上次產生學習回報的時間（ms）
     vocabDay: { date: null, newCount: 0 },   // 今天已經學了幾個新字
+    vocabQueue: {},   // 從答錯的題目挑出來、優先學的單字 { 'v:proceed': { from: 'Part 5', at: '2026-12-05' } }
     settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true, examDate: null, newWords: null },
   });
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -198,7 +199,9 @@
   }
   const adaptiveOn = () => S.settings.adaptive !== false;
 
-  const masteredCount = () => Object.values(S.srs).filter((s) => s.box >= 3).length;
+  // 熟練：通過間隔 7 天以上的複習（box ≥ 5），連續答對 3 天不算
+  const MASTER_BOX = 5;
+  const masteredCount = () => Object.values(S.srs).filter((s) => s.box >= MASTER_BOX).length;
   const totalCorrect = () => Object.values(S.stats).reduce((a, s) => a + s.c, 0);
   const BADGES = [
     { id: 'first', icon: '🎯', name: '初次命中', desc: '答對第一題', test: () => totalCorrect() >= 1 },
@@ -448,37 +451,90 @@
   }
 
   // ───────────────────────── 題目產生器 ─────────────────────────
+  // ── 字根家族（Part 5 常考詞性變化）：從單字表自動找出同家族的字，例如 assign / assignment ──
+  const FAM_SUF = ['ly', 'ment', 'ion', 'tion', 'ation', 'ive', 'ity', 'ance', 'ence', 'al', 'ally', 'er', 'or', 'ness', 'able', 'ible', 'ant', 'ent', 'ure', 'ize', 'ization', 'ful', 'less', 'ship', 'ist', 'ic', 'ical', 'ce', 'y', 'cy'];
+  // 字形像但意思無關的組合（不是同家族）
+  const FAM_NOT = new Set(['compete|competent', 'chart|charter', 'final|fine', 'finalize|fine', 'appliance|apply', 'suitable|suite', 'rate|rental', 'rate|rent',
+    'celebrate|celebrity', 'port|portable', 'currency|current', 'currency|currently', 'integral|integrate', 'department|depart', 'department|departure',
+    'terminal|terminate', 'install|installment', 'installation|installment', 'responsible|response', 'post|poster', 'vacate|vacation', 'vacant|vacation', 'vacancy|vacation']);
+  const FAMILY = (() => {
+    // 用 Map，避免 constructor 之類的內建屬性名被當成單字
+    const words = new Map(Object.entries(WORD_BY_LOWER)), parent = new Map();
+    const find = (x) => { if (!parent.has(x)) parent.set(x, x); const p = parent.get(x); if (p === x) return x; const r = find(p); parent.set(x, r); return r; };
+    for (const [b, wb] of words) {
+      if (b.length < 4 || b.includes(' ')) continue;
+      const stems = new Set([b]);
+      if (b.endsWith('e')) stems.add(b.slice(0, -1));
+      if (b.endsWith('y')) stems.add(b.slice(0, -1) + 'i');
+      if (b.endsWith('le')) stems.add(b.slice(0, -2));
+      if (b.endsWith('ent') || b.endsWith('ant')) stems.add(b.slice(0, -1));
+      for (const st of stems) for (const x of FAM_SUF) {
+        const v = st + x, wv = words.get(v);
+        if (v === b || !wv || wv.pos === wb.pos) continue;
+        if (FAM_NOT.has([b, v].sort().join('|'))) continue;
+        parent.set(find(b), find(v));
+      }
+    }
+    const groups = new Map();
+    for (const k of parent.keys()) { const r = find(k); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(words.get(k)); }
+    const out = {};
+    for (const g of groups.values()) if (g.length > 1) for (const w of g) out[w.id] = g.filter((x) => x !== w);
+    return out;
+  })();
+  const familyHtml = (w) => (FAMILY[w.id] ? `<div class="fam">🌳 同家族：${FAMILY[w.id].map((x) => `<span><b>${esc(x.w)}</b> <i>${esc(x.pos)}</i> ${esc(x.zh)}</span>`).join('')}</div>` : '');
+
   function wordExplain(w) {
     const re = new RegExp(`\\b(${escRe(w.w)})\\b`, 'i');
     const ex = esc(w.ex).replace(re, '<b>$1</b>');
     return `<div><b>${esc(w.w)}</b> ${sayBtn(w.w)} <i>${esc(w.pos)}</i> ${esc(w.zh)}</div>
-            <div class="ex">${ex} ${sayBtn(w.ex)}</div>`;
+            <div class="ex">${ex} ${sayBtn(w.ex)}</div>${familyHtml(w)}`;
+  }
+
+  // 新字的學習卡：先看、先聽，再考（不計分）
+  function learnCard(w) {
+    const q = S.vocabQueue[w.id];
+    const re = new RegExp(`\\b(${escRe(w.w)})\\b`, 'i');
+    return {
+      id: 'learn:' + w.id, section: 'vocab', kind: 'learn', tag: '📗 新單字' + (q ? `・來自你答錯的 ${esc(q.from)} 題目` : ''),
+      prompt: `<div class="learn"><div><span class="big">${esc(w.w)}</span><span class="pos">${esc(w.pos)}</span> ${sayBtn(w.w)}</div>
+        <div class="learn-zh">${esc(w.zh)}</div>
+        <div class="ex">${esc(w.ex).replace(re, '<b>$1</b>')} ${sayBtn(w.ex)}</div>${familyHtml(w)}</div>`,
+      audio: [{ text: w.w, role: 'W' }], audioKey: 'learn:' + w.id, audioFile: 't:' + w.w,
+      followAudio: [[{ text: w.ex, role: 'W' }], 't:' + w.ex],
+    };
   }
 
   function vocabQ(w, kind, useSrs) {
     const q = {
-      id: w.id, section: 'vocab', isNew: useSrs && !S.srs[w.id], kind: 'choice',
+      id: w.id, section: 'vocab', isNew: useSrs && !S.srs[w.id], kind: 'choice', idk: true, word: w,
       explain: wordExplain(w), after: useSrs ? (c) => srsUpdate(w, c) : null,
     };
     const blankRe = new RegExp(`\\b${escRe(w.w)}\\b`, 'i');
-    if (kind === 'blank' && !blankRe.test(w.ex)) kind = 'zh2en';
+    if ((kind === 'blank' || kind === 'family') && !blankRe.test(w.ex)) kind = 'zh2en';
+    if (kind === 'family' && !FAMILY[w.id]) kind = 'blank';
+    const sentenceBlank = () => esc(w.ex).replace(new RegExp(`\\b${escRe(esc(w.w))}\\b`, 'i'), '<span class="blank">____</span>');
 
     if (kind === 'en2zh') {
-      Object.assign(q, { tag: '單字・英選中', prompt: `<span class="big">${esc(w.w)}</span><span class="pos">${esc(w.pos)}</span> ${sayBtn(w.w)}` },
-        choiceFrom(w.zh, distractors(w, 'zh').map((x) => x.zh)));
+      // 看英文選中文：題目出現時自動唸單字；錯誤選項挑同詞性的字，不能靠詞性刪去
+      Object.assign(q, { tag: '單字・英選中', prompt: `<span class="big">${esc(w.w)}</span><span class="pos">${esc(w.pos)}</span>`,
+        audio: [{ text: w.w, role: 'W' }], audioKey: 'w:' + w.id, audioFile: 't:' + w.w },
+        choiceFrom(w.zh, distractors(w, 'zh', 3, true).map((x) => x.zh)));
     } else if (kind === 'listen') {
       Object.assign(q, { tag: '單字・聽音選義', prompt: '🎧 聽單字，選出正確的中文意思', audio: [{ text: w.w, role: 'W' }], audioKey: 'w:' + w.id, audioFile: 't:' + w.w },
-        choiceFrom(w.zh, distractors(w, 'zh').map((x) => x.zh)));
+        choiceFrom(w.zh, distractors(w, 'zh', 3, true).map((x) => x.zh)));
     } else if (kind === 'zh2en') {
       Object.assign(q, { tag: '單字・中選英', prompt: `<span class="big">${esc(w.zh)}</span><span class="pos">${esc(w.pos)}</span>` },
         choiceFrom(w.w, distractors(w, 'w', 3, true).map((x) => x.w)));
+    } else if (kind === 'family') {
+      // 詞性變化：同家族的字當選項，跟 Part 5 一樣看空格位置選詞性
+      Object.assign(q, { tag: '單字・詞性變化（Part 5 題型）', prompt: sentenceBlank() },
+        choiceFrom(w.w, shuffle(FAMILY[w.id]).slice(0, 3).map((x) => x.w)));
     } else if (kind === 'blank') {
-      const sentence = esc(w.ex).replace(new RegExp(`\\b${escRe(esc(w.w))}\\b`, 'i'), '<span class="blank">____</span>');
-      Object.assign(q, { tag: '單字・克漏字', prompt: sentence },
+      Object.assign(q, { tag: '單字・克漏字', prompt: sentenceBlank() },
         choiceFrom(w.w, distractors(w, 'w', 3, true).map((x) => x.w)));
     } else { // spell
       Object.assign(q, {
-        tag: '單字・拼字挑戰', kind: 'input', placeholder: '輸入英文單字',
+        tag: '單字・拼字挑戰', kind: 'input', placeholder: '輸入英文單字（不會就直接按送出）', idk: false,
         prompt: `<span class="big">${esc(w.zh)}</span><span class="pos">${esc(w.pos)}</span>`,
         check: (typed) => {
           const ok = typed.trim().toLowerCase() === w.w.toLowerCase();
@@ -488,13 +544,38 @@
     }
     return q;
   }
+  // 題型隨熟練度變難：認得 → 聽得懂 → 想得出英文 → 會用在句子裡 → 詞性變化／拼字
   function vocabKindFor(w) {
     const box = S.srs[w.id] ? S.srs[w.id].box : 0;
     if (box === 0) return 'en2zh';
     if (box === 1) return 'listen';
     if (box === 2) return 'zh2en';
-    if (box === 3) return 'blank';
-    return pick(['spell', 'blank', 'listen']);
+    if (box === 3) return FAMILY[w.id] ? 'family' : 'blank';
+    return pick(FAMILY[w.id] ? ['spell', 'blank', 'listen', 'family'] : ['spell', 'blank', 'listen']);
+  }
+
+  // ── 答錯的題目 → 把裡面的單字排進「優先學」 ──
+  // Part 5/6：正確答案和你選錯的那個字；聽力和 Part 7：正確答案裡的核心／進階單字（最多 2 個）
+  function queueWords(part, x, chosenText) {
+    if (!x || !x.o) return;
+    const from = 'Part ' + part, texts = [x.o[x.a]];
+    if ((part === 5 || part === 6) && chosenText) texts.push(chosenText);
+    let added = 0;
+    for (const t of texts) for (const tok of String(t).split(/\s+/)) {
+      const hit = lemmaOf(tok), w = hit && hit.word;
+      if (!w || S.srs[w.id] || S.vocabQueue[w.id]) continue;
+      if (part !== 5 && part !== 6 && (w.tier < 2 || added >= 2)) continue;
+      S.vocabQueue[w.id] = { from, at: today() };
+      added++;
+    }
+  }
+  function rawItem(id) {
+    const k = id.indexOf(':'), p = id.slice(0, k), key = id.slice(k + 1);
+    const single = { p5: [P5, 5], p2: [P2, 2], p1: [P1, 1] }[p];
+    if (single) return single[0][+key] ? { part: single[1], x: single[0][+key] } : null;
+    const sets = { p3: [P3, 3], p4: [P4, 4], p6: [P6, 6], p7: [P7, 7] }[p];
+    if (sets) { const [ci, qi] = key.split('.').map(Number), set = sets[0][ci]; return set && set.qs[qi] ? { part: sets[1], x: set.qs[qi] } : null; }
+    return null;
   }
 
   // 選項沒有錄音的題型，每次出題都打亂順序，避免記位置答題
@@ -976,7 +1057,9 @@
       if (q.audioKey !== s.lastAudioKey) {
         s.lastAudioKey = q.audioKey;
         if ($('#previewBar')) startPreview(q);
-        else setTimeout(() => session === s && Speech.play(q.audio, q.audioFile), 300);
+        else setTimeout(() => session === s && Speech.play(q.audio, q.audioFile).then((ok) => {
+          if (ok && q.followAudio && session === s && s.questions[s.i] === q) Speech.play(...q.followAudio);
+        }), 300);
       }
     }
     if (q.hintable) $('#hint').onclick = () => showHint(q);
@@ -1021,6 +1104,9 @@
         const off = $('#scriptBox').classList.toggle('nozh');
         $('#toggleZh').textContent = off ? '顯示中文註解' : '隱藏中文註解';
       };
+    } else if (q.kind === 'learn') {
+      $('#learnNext').onclick = () => { Speech.stop(); s.i++; renderQuestion(); window.scrollTo(0, 0); };
+      setTimeout(() => $('#learnNext') && $('#learnNext').focus({ preventScroll: true }), 50);
     } else if (q.kind === 'choice') {
       document.querySelectorAll('.opt').forEach((b) => { b.onclick = () => answer(+b.dataset.i); });
     } else {
@@ -1075,11 +1161,13 @@
           <div class="gfb" id="gfb${j}"></div>
         </div>`).join('') + '<button class="btn-primary" id="submitGroup" disabled>送出答案</button>';
     }
+    if (q.kind === 'learn') return '<button class="btn-primary" id="learnNext">記住了，下一個 →</button>';
     if (q.kind === 'input') {
       return `<form class="inform" id="inform"><input id="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(q.placeholder)}"><button>送出</button></form>`;
     }
     return q.options.map((o, i) => `
-      <button class="opt" data-i="${i}"><span class="letter">${LETTERS[i]}</span><span class="otext">${q.hideText ? '' : esc(o)}</span></button>`).join('');
+      <button class="opt" data-i="${i}"><span class="letter">${LETTERS[i]}</span><span class="otext">${q.hideText ? '' : esc(o)}</span></button>`).join('')
+      + (q.idk ? '<button class="opt idk" data-i="-2"><span class="letter">?</span><span>不知道（不要用猜的）</span></button>' : '');
   }
 
   function showHint(q) {
@@ -1128,6 +1216,7 @@
       }
       document.querySelectorAll('.opt').forEach((b, i) => {
         b.disabled = true;
+        if (b.classList.contains('idk')) { if (choice === -2) b.classList.add('wrong'); return; }
         if (q.hideText) b.querySelector('.otext').textContent = q.options[i];
         if (i === q.answer) b.classList.add('correct');
         else if (i === choice) b.classList.add('wrong');
@@ -1139,6 +1228,7 @@
       $('#inform button').disabled = true;
     }
 
+    q.chosenText = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null;
     const gained = record(q, correct);
     const last = s.results[s.results.length - 1];
     if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; if (trap) last.trap = trap.kind; }
@@ -1159,7 +1249,7 @@
     const comboNote = correct && s.combo >= 3 ? ` <small>🔥 ${s.combo} 連擊加成</small>` : '';
     $('#feedback').innerHTML = `
       <div class="fb ${correct ? 'ok' : 'ng'}">
-        <div class="fb-title"><span>${correct ? '✅ ' + pick(PRAISE) : choice === -1 ? '⏰ 時間到' : '❌ 差一點！'}${comboNote}</span>${gained ? `<span class="xp">+${gained} XP</span>` : ''}</div>
+        <div class="fb-title"><span>${correct ? '✅ ' + pick(PRAISE) : choice === -1 ? '⏰ 時間到' : choice === -2 ? '❓ 沒關係，看一下再記住' : '❌ 差一點！'}${comboNote}</span>${gained ? `<span class="xp">+${gained} XP</span>` : ''}</div>
         ${detail}${q.explain}
       </div>
       <button class="btn-primary" id="next">${ended ? '看結果 🏁' : '下一題 →'}</button>`;
@@ -1167,6 +1257,11 @@
     next.onclick = () => { Speech.stop(); if (ended) finish(); else { s.i++; renderQuestion(); } };
     next.focus({ preventScroll: true });
     next.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // 單字：看答案時再唸一次單字和例句，把聲音和拼字連起來
+    if (q.word) {
+      const w = q.word;
+      Speech.play([{ text: w.w, role: 'W' }], 't:' + w.w).then((ok) => { if (ok && session === s && s.questions[s.i] === q) Speech.play([{ text: w.ex, role: 'W' }], 't:' + w.ex); });
+    }
     // 更新連擊顯示
     const comboEl = document.querySelector('.combo');
     comboEl.className = 'combo' + (s.combo >= 3 ? ' hot' : '');
@@ -1248,6 +1343,7 @@
     g.subs.forEach((sub, j) => {
       const choice = s.sel[j];
       const ok = choice === sub.answer;
+      sub.chosenText = choice != null ? sub.options[choice] : null;
       document.querySelectorAll(`.opt[data-sub="${j}"]`).forEach((b, i) => {
         b.disabled = true;
         b.classList.remove('sel');
@@ -1348,6 +1444,10 @@
     }
 
     if (q.after) q.after(correct);
+    if (!correct && q.section !== 'vocab' && q.section !== 'part1' && q.section !== 'part2') {
+      const r = rawItem(q.id);
+      if (r) queueWords(r.part, r.x, q.chosenText);
+    }
     S.xp += xp; s.xpGained += xp;
     s.results.push({ q, correct });
     checkBadges();
@@ -1580,14 +1680,24 @@
       // 一回合：到期複習最多 40 個（太多就分幾回合做）＋今天剩下的新字名額（基礎級別優先）
       start(opts = {}) {
         const due = shuffle(dueWords()).slice(0, 40);
-        const fresh = shuffle(newWords()).sort((a, b) => a.tier - b.tier).slice(0, newLeft());
-        const words = shuffle([...due, ...fresh]);
+        const queued = Object.keys(S.vocabQueue).map((id) => WORD_BY_ID[id]).filter((w) => w && !S.srs[w.id]);
+        const rest = shuffle(newWords().filter((w) => !queued.includes(w))).sort((a, b) => a.tier - b.tier);
+        const fresh = [...queued, ...rest].slice(0, newLeft());
+        const words = [...due, ...fresh];
         if (!words.length) {
           toast(newWords().length ? `今天的 ${newQuota()} 個新字和複習都完成了 🎉 明天再來` : '全部單字都學過了 🎉');
           markTask('vocab'); save(); renderHome(); return;
         }
-        startSession({ modeKey: 'vocab', opts, questions: words.map((w) => vocabQ(w, vocabKindFor(w), true)),
-          banner: `📚 今日新字 <b>${vocabDay().newCount}/${newQuota()}</b>・本回合複習 <b>${due.length}</b> 個${dueWords().length > due.length ? `（還有 ${dueWords().length - due.length} 個，下一回合再做）` : ''}` });
+        // 新字 3 個一批：先看學習卡，再考這 3 個；中間穿插複習題，讓新字隔幾題再出現
+        const qs = [], revs = due.map((w) => vocabQ(w, vocabKindFor(w), true));
+        for (let i = 0; i < fresh.length; i += 3) {
+          const batch = fresh.slice(i, i + 3);
+          qs.push(...batch.map(learnCard), ...revs.splice(0, 2), ...shuffle(batch).map((w) => vocabQ(w, 'en2zh', true)), ...revs.splice(0, 2));
+        }
+        qs.push(...revs);
+        const nq = fresh.filter((w) => S.vocabQueue[w.id]).length;
+        startSession({ modeKey: 'vocab', opts, questions: qs,
+          banner: `📚 今日新字 <b>${vocabDay().newCount}/${newQuota()}</b>（本回合 ${fresh.length} 個${nq ? `，其中 <b>${nq}</b> 個來自你答錯的題目` : ''}）・複習 <b>${due.length}</b> 個${dueWords().length > due.length ? `（還有 ${dueWords().length - due.length} 個，下一回合再做）` : ''}<br><small>不認識就按「不知道」，不要用猜的，猜對的字會太晚複習。</small>` });
       },
     },
     part5: { start() { startSession({ modeKey: 'part5', questions: singles(P5, 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5') }); } },
@@ -1860,12 +1970,12 @@
 
   function showDex() {
     const cats = Object.keys(CAT_NAMES);
-    const status = (w) => { const s = S.srs[w.id]; return !s ? '⬜' : s.box >= 3 ? '🟩' : '🟨'; };
+    const status = (w) => { const s = S.srs[w.id]; return !s ? '⬜' : s.box >= MASTER_BOX ? '🟩' : '🟨'; };
     showModal(`<h2>📖 單字圖鑑</h2>
-      <p class="hint" style="text-align:left">⬜ 未學 🟨 學習中 🟩 已熟練（連續答對 3 次以上）</p>
+      <p class="hint" style="text-align:left">⬜ 未學 🟨 學習中 🟩 已熟練（通過間隔 7 天以上的複習）</p>
       ${cats.map((c) => {
         const ws = WORDS.filter((w) => w.cat === c);
-        const m = ws.filter((w) => S.srs[w.id] && S.srs[w.id].box >= 3).length;
+        const m = ws.filter((w) => S.srs[w.id] && S.srs[w.id].box >= MASTER_BOX).length;
         return `<details class="dex-cat"><summary><span>${CAT_NAMES[c]}</span><span class="dex-bar"><div style="width:${(m / ws.length) * 100}%"></div></span><small>${m}/${ws.length}</small></summary>
           <ul class="dex-list">${ws.map((w) => `<li>${status(w)}<span class="dw">${esc(w.w)}</span><span class="dz">${esc(w.zh)}</span>${sayBtn(w.w)}</li>`).join('')}</ul></details>`;
       }).join('')}
@@ -1939,8 +2049,10 @@
       const k = e.key.toLowerCase();
       const idx = k.length === 1 ? Math.max('1234'.indexOf(k), 'abcd'.indexOf(k)) : -1;
       if (idx >= 0 && idx < q.options.length) { answer(idx); return; }
+      if (q.idk && (k === '0' || k === '?')) { answer(-2); return; }
     }
     if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
+      if (q.kind === 'learn') { $('#learnNext') && $('#learnNext').click(); return; }
       if (session.answered) { $('#next') && $('#next').click(); return; }
       const sub = $('#submitGroup');
       if (sub && !sub.disabled) { sub.click(); return; }
@@ -1973,6 +2085,7 @@
     skillOf, skillLabel, PARTS7, PART_LABEL, LEVEL_RATING, masteredCount, WORDS,
     // 給 js/coach.js（個人教練、學習回報）使用
     MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
+    queueWords,
     vocabStatus: () => ({ newCount: vocabDay().newCount, quota: newQuota(), due: dueWords().length, done: vocabDoneToday(), left: newWords().length }),
     replaceState(data) { S = merge(defaultState(), data || {}); save(); },
   };
