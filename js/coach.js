@@ -1,0 +1,183 @@
+// 我的教練：依 data/plan.js 排出今天的菜單、考試倒數、階段目標；產生「學習回報」給 Claude 調整計畫
+(() => {
+  'use strict';
+  const T = window.TQ;
+  const PLAN = window.COACH_PLAN;
+  if (!T || !PLAN) return;
+  const $ = (s) => document.querySelector(s);
+  const esc = T.esc;
+  const S = () => T.S;
+
+  const BLOCKS = {
+    p2trap: ['🪤', 'Part 2 陷阱特訓', (n) => `${n} 題`],
+    p4run: ['🏃', 'Part 4 耐力訓練', (n) => `連續 ${n} 組・只播一次`],
+    p5speed: ['⏱️', 'Part 5 計時快答', (n) => `${n} 題・每題 20 秒`],
+    p7pace: ['📰', 'Part 7 配速閱讀', (n) => `約 ${n} 題・每題 1 分鐘`],
+    vocab: ['📚', '單字', (n) => `${n} 個`],
+    part1: ['📷', 'Part 1 看圖描述', () => '6 題'],
+    part2: ['🎧', 'Part 2 應答', () => '10 題'],
+    part3: ['💬', 'Part 3 對話', (n) => `${n} 組`],
+    part4: ['📻', 'Part 4 獨白（可重播）', (n) => `${n} 組`],
+    part5: ['✏️', 'Part 5 句子填空', () => '10 題'],
+    part6: ['📄', 'Part 6 短文填空', (n) => `${n} 篇`],
+    part7: ['📰', 'Part 7 閱讀', (n) => `約 ${n} 題`],
+    dict: ['✍️', '聽寫', () => '6 句'],
+    gist: ['🎯', '開場猜情境', () => '10 題'],
+    monster: ['👾', '清錯題怪物', () => `到期 ${T.dueMistakeCount()} 隻`],
+    'mini-listening': ['🎧', '聽力小模考', () => '約 26 題・考試模式'],
+    'mini-reading': ['📖', '閱讀小模考', () => '約 25 題・計時'],
+    mock: ['📝', '完整模擬考', () => '200 題・約 2 小時'],
+  };
+  const NAME = Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, v[1]]));
+  NAME.daily = '每日挑戰'; NAME.boss = 'Boss 戰';
+
+  const dayMs = 864e5;
+  const dnum = (s) => new Date(s + 'T00:00:00').getTime();
+  const examDate = () => S().settings.examDate || PLAN.examDate;
+  const daysLeft = () => Math.round((dnum(examDate()) - dnum(T.today())) / dayMs);
+  const startDate = () => PLAN.start || '2026-12-04';
+  const weekNo = () => Math.max(1, Math.floor((dnum(T.today()) - dnum(startDate())) / dayMs / 7) + 1);
+  const phase = () => {
+    // 階段依「離考試還有幾週」：最後 3 週一定是衝刺期
+    const w = weekNo(), left = daysLeft();
+    let p = PLAN.phases[0];
+    for (const x of PLAN.phases) if (w >= x.fromWeek) p = x;
+    if (left <= 21) p = PLAN.phases[PLAN.phases.length - 1];
+    return p;
+  };
+  const menu = () => PLAN.days[new Date().getDay()] || [];
+  const done = (mode) => { T.rollTasks(); return !!S().tasks.done[mode]; };
+
+  // 某模式最近 3 次的正確率
+  function recentAcc(mode) {
+    const xs = S().log.filter((e) => e.mode === mode).slice(-3);
+    const n = xs.reduce((a, e) => a + e.n, 0), c = xs.reduce((a, e) => a + e.c, 0);
+    return n ? Math.round((c / n) * 100) : null;
+  }
+
+  function card() {
+    const left = daysLeft(), ph = phase(), est = T.estimate();
+    const list = menu();
+    const need = list.length, n = list.filter((b) => done(b.mode)).length;
+    const mins = list.reduce((a, b) => a + (b.min || 0), 0);
+    const notes = PLAN.notes || [];
+    const note = notes.length ? notes[Math.floor(dnum(T.today()) / dayMs) % notes.length] : '';
+    const sinceReport = S().log.filter((e) => e.ts > (S().reportAt || 0)).length;
+    return `<section class="card coach">
+      <div class="coach-hd">
+        <div><b>🧭 我的教練</b><small>${esc(ph.name)}・第 ${weekNo()} 週</small></div>
+        <div class="coach-count ${left <= 14 ? 'soon' : ''}">${left >= 0 ? `距離考試 <b>${left}</b> 天` : '考試日已過，到 ⚙️ 設定改日期'}</div>
+      </div>
+      <div class="coach-goal">🎯 本階段：${esc(ph.goal)}</div>
+      <div class="coach-score">目標 <b>${PLAN.target}</b>・目前粗估 <b>${est.total ?? '—'}</b>${est.total != null && est.total < PLAN.target ? `・還差 ${PLAN.target - est.total}` : ''}</div>
+      <div class="tasks-hd"><b>📋 今天的菜單</b><span class="${n === need && need ? 'all' : ''}">${need ? (n === need ? '全部完成 🎉' : `${n}/${need}・約 ${mins} 分鐘`) : '今天休息'}</span></div>
+      ${list.map((b) => {
+        const [ic, nm, sub] = BLOCKS[b.mode] || ['•', b.mode, () => ''];
+        const ok = done(b.mode), acc = recentAcc(b.mode), goal = (PLAN.goals || {})[b.mode];
+        const chip = acc == null ? '' : `<span class="acc-chip ${goal && acc >= goal ? 'hit' : ''}" title="最近 3 次正確率${goal ? `・達標線 ${goal}%` : ''}">${acc}%${goal && acc >= goal ? ' 達標' : ''}</span>`;
+        return `<button class="task${ok ? ' done' : ''}" data-coach="${esc(b.mode)}">
+          <span class="t-ic">${ok ? '✅' : ic}</span>
+          <span class="t-tx">${esc(nm)}<small>${esc(sub(b.n))}${b.min ? `・${b.min} 分` : ''}${b.why ? `｜${esc(b.why)}` : ''}</small></span>
+          ${chip}<span class="t-go">${ok ? '' : '›'}</span></button>`;
+      }).join('')}
+      ${note ? `<div class="coach-note">💡 ${esc(note)}</div>` : ''}
+      <div class="coach-foot">
+        <button class="btn-secondary" id="coachReport">📤 學習回報${sinceReport ? `<small>（${sinceReport} 回合未回報）</small>` : ''}</button>
+        <small>計畫 v${PLAN.version}・${esc(PLAN.updated)} 更新</small>
+      </div>
+    </section>`;
+  }
+
+  function run(mode) {
+    const b = menu().find((x) => x.mode === mode) || {};
+    if (mode === 'mini-listening' || mode === 'mini-reading') return $(mode === 'mini-listening' ? '#miniL' : '#miniR')?.click();
+    if (mode === 'mock') return $('#examCard')?.click();
+    if (T.MODES[mode]) T.MODES[mode].start(b.n ? { n: b.n } : {});
+  }
+
+  function bind() {
+    document.querySelectorAll('[data-coach]').forEach((el) => { el.onclick = () => run(el.dataset.coach); });
+    const r = $('#coachReport'); if (r) r.onclick = report;
+  }
+
+  // ───────────── 學習回報 ─────────────
+  const pct = (c, n) => (n ? Math.round((c / n) * 100) : 0);
+  function buildReport() {
+    const st = S(), since = st.reportAt || 0;
+    const logs = st.log.filter((e) => e.ts > since);
+    const exams = st.exams.filter((e) => (e.ts || 0) > since);
+    const L = [];
+    const sinceTxt = since ? new Date(since).toLocaleString('zh-TW', { hour12: false }) : '第一次回報';
+    L.push(`【TOEIC Quest 學習回報】${T.today()}`);
+    L.push(`距考試 ${daysLeft()} 天（${examDate()}）・${phase().name} 第 ${weekNo()} 週・計畫 v${PLAN.version}`);
+    L.push(`回報範圍：${sinceTxt} 之後`);
+    const n = logs.reduce((a, e) => a + e.n, 0), c = logs.reduce((a, e) => a + e.c, 0), sec = logs.reduce((a, e) => a + (e.sec || 0), 0);
+    L.push(`總計：${logs.length} 回合、${n} 題、答對 ${c}（${pct(c, n)}%）、作答時間約 ${Math.round(sec / 60)} 分`);
+
+    // 今天菜單完成度
+    const list = menu();
+    if (list.length) L.push(`今日菜單：${list.map((b) => `${NAME[b.mode] || b.mode}${done(b.mode) ? '✅' : '❌'}`).join('、')}`);
+
+    if (logs.length) {
+      L.push('', '■ 各回合');
+      for (const e of logs) {
+        const bits = [`${e.d.slice(5)} ${e.at} ${NAME[e.mode] || e.mode}：${e.c}/${e.n}（${pct(e.c, e.n)}%）`];
+        if (e.avg != null) bits.push(`平均 ${e.avg} 秒/題`);
+        if (e.slow != null) bits.push(`超時 ${e.slow} 題`);
+        if (e.trapQ != null) bits.push(`陷阱題 ${e.trapQ}・掉入 ${e.trap}`);
+        if (e.half) bits.push(`前半 ${e.half[0]}/${e.half[1]}・後半 ${e.half[2]}/${e.half[3]}`);
+        if (e.blank) bits.push(`沒作答 ${e.blank}`);
+        L.push('- ' + bits.join('｜'));
+      }
+      const wrong = logs.flatMap((e) => e.wrong || []);
+      if (wrong.length) {
+        L.push('', `■ 錯題（${wrong.length} 題${wrong.length > 25 ? '，列前 25' : ''}）`);
+        for (const [id, chose, trap] of wrong.slice(0, 25)) {
+          const d = T.describeItem(id);
+          if (!d) continue;
+          L.push(`- [${d.part}] ${d.q}｜選：${chose ?? '（沒作答）'}｜正解：${d.a}${trap ? `｜陷阱:${trap}` : ''}`);
+        }
+      }
+    }
+    if (exams.length) {
+      L.push('', '■ 模擬考');
+      for (const x of exams) {
+        const parts = Object.keys(x.parts).sort().map((p) => `P${p} ${x.parts[p].c}/${x.parts[p].t}`).join('、');
+        L.push(`- ${x.date} ${x.testId === 'MINI' ? '小模考' : x.testId}（${x.mode}）聽 ${x.L ?? '—'}・讀 ${x.R ?? '—'}${x.total != null ? `・總 ${x.total}` : ''}｜${parts}｜作答 ${Object.keys(x.ans || {}).length} 題`);
+      }
+    }
+    L.push('', '■ 目前狀態');
+    L.push(`實力分數：${T.PARTS7.map((k) => `${k.replace('part', 'P')} ${T.skillOf(k)}`).join('、')}`);
+    const e = T.estimate();
+    L.push(`粗估分數：聽 ${e.l ?? '—'}・讀 ${e.r ?? '—'}・總 ${e.total ?? '—'}`);
+    const tr = st.traps;
+    L.push(`Part 2 陷阱累計：${tr.seen} 題陷阱題，掉入 ${tr.fell} 次（同字 ${tr.same}・相似音 ${tr.sound}・Yes/No ${tr.yesno}）`);
+    L.push(`單字：熟練 ${T.masteredCount()}/${T.WORDS.length}・到期待複習 ${T.dueWords().length}・錯題怪物 ${Object.keys(st.mistakes).length} 隻（今天到期 ${T.dueMistakeCount()}）`);
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = T.addDays(T.today(), -i), h = st.history[d];
+      days.push(`${d.slice(5)} ${h ? `${h.n}題/${pct(h.c, h.n)}%` : '—'}`);
+    }
+    L.push(`近 7 天：${days.join('、')}`);
+    return L.join('\n');
+  }
+
+  function report() {
+    const text = buildReport();
+    T.showModal(`<h2>📤 學習回報</h2>
+      <p class="hint" style="text-align:left">複製下面的內容貼給 Claude，教練會依你的成果調整學習計畫（data/plan.js）。</p>
+      <textarea class="report-box" id="reportText" readonly>${esc(text)}</textarea>
+      <button class="btn-primary" id="copyReport">📋 複製並標記已回報</button>
+      <button class="btn-secondary" data-close>關閉</button>`);
+    $('#copyReport').onclick = async () => {
+      const ta = $('#reportText');
+      try { await navigator.clipboard.writeText(text); } catch (e) { ta.select(); document.execCommand('copy'); }
+      S().reportAt = Date.now();
+      T.save();
+      T.toast('✅ 已複製！貼給 Claude 吧');
+      $('#copyReport').textContent = '✅ 已複製';
+    };
+  }
+
+  window.Coach = { card, bind, report, buildReport };
+})();

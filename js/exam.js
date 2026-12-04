@@ -563,6 +563,7 @@
       <div class="exam-bar">
         <button class="icon-btn" id="exQuit" title="暫時離開">⏸</button>
         <div class="grow"><b>📖 ${E.testId === MINI ? '閱讀小模考' : 'Reading'}</b> <small>Part ${u.part}</small></div>
+        <div class="eb-pace" id="exPace"></div>
         <div class="eb-timer" id="exTimer">${mmss(E.rEnds - Date.now())}</div>
         <button class="btn-ghost" id="exNav">▦ 題號</button>
         <button class="btn-submit" id="exSubmit">交卷</button>
@@ -593,10 +594,40 @@
     timerId = setInterval(tick, 1000);
   }
 
+  // 配速：Part 5 每題 20 秒、Part 6 每題 30 秒，剩下的時間平均分給 Part 7 → 算出「現在應該做到第幾題」
+  function paceTarget() {
+    const total = readingMin(B.nR) * 60, used = total - (E.rEnds - Date.now()) / 1000;
+    const nums = B.R.flatMap((u) => u.nums.map((n) => [n, u.part]));
+    const n7 = nums.filter(([, p]) => p === 7).length;
+    const fixed = nums.reduce((a, [, p]) => a + (p === 5 ? 20 : p === 6 ? 30 : 0), 0);
+    const per7 = n7 ? Math.max(30, (total - fixed) / n7) : 0;
+    let t = 0;
+    for (const [n, p] of nums) { t += p === 5 ? 20 : p === 6 ? 30 : per7; if (t > used) return n; }
+    return nums[nums.length - 1][0];
+  }
   function tick() {
     const left = E.rEnds - Date.now();
     const el = $('#exTimer');
     if (el) { el.textContent = mmss(left); el.classList.toggle('danger', left < 5 * 60000); }
+    const pc = $('#exPace');
+    if (pc) {
+      const want = paceTarget(), at = B.R[E.ri].nums[0];
+      pc.textContent = `配速：應做到第 ${want} 題`;
+      pc.classList.toggle('behind', at < want - 4);
+    }
+    // 剩 5 分鐘：提醒把空白題先全部猜完（多益答錯不倒扣）
+    if (left < 5 * 60000 && left > 0 && !E.warned5) {
+      E.warned5 = true; persist();
+      const blanks = Object.keys(B.Q).filter((n) => n > 100 && E.ans[n] == null);
+      if (blanks.length) {
+        T.showModal(`<h2>⏰ 剩 5 分鐘</h2><p>還有 <b>${blanks.length}</b> 題沒作答。多益答錯<b>不倒扣</b>，先全部猜一個，剩下的時間再回頭看。</p>
+          <button class="btn-primary" id="exGuessAll">空白題全部先猜一個</button><button class="btn-secondary" data-close>我自己來</button>`);
+        $('#exGuessAll').onclick = () => {
+          blanks.forEach((n) => { E.ans[n] = 1 % B.Q[n].q.o.length; });
+          persist(); T.closeModal(); renderReading(); T.toast(`已幫 ${blanks.length} 題先猜一個`);
+        };
+      }
+    }
     if (left <= 0) { clearInterval(timerId); T.toast('⏰ 時間到，自動交卷'); submit(true); }
   }
 
@@ -656,9 +687,10 @@
     const entry = {
       date: T.today(), testId: E.testId, mode: E.mode, spec: E.spec, lN: B.nL, rN: B.nR, lRaw, rRaw, L, R,
       total: L != null && R != null ? L + R : null, parts, ans: E.ans, perm: E.perm,
-      minutes: Math.round((Date.now() - E.started) / 60000),
+      minutes: Math.round((Date.now() - E.started) / 60000), ts: Date.now(),
     };
     S.exams.push(entry);
+    if (T.markTask) { T.rollTasks(); T.markTask(E.testId === MINI ? 'mini-' + E.mode : 'mock'); }
     const xp = E.testId === MINI ? 60 : E.mode === 'full' ? 300 : 150;
     S.xp += xp;
     T.checkBadges();

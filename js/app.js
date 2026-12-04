@@ -51,7 +51,10 @@
     skill: {},        // 各 Part 實力分數（Elo，題目難度 簡單 1200／中等 1400／困難 1600）
     tasks: { date: null, done: {} },   // 今日任務完成狀態
     collected: {},    // 從題目收進單字本的字
-    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true },
+    log: [],          // 每回合練習紀錄（給學習回報用）{ ts, d, mode, n, c, sec, avg, slow, trap, half, wrong }
+    traps: { seen: 0, fell: 0, same: 0, sound: 0, yesno: 0 },   // Part 2 陷阱統計
+    reportAt: null,   // 上次產生學習回報的時間（ms）
+    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true, examDate: null },
   });
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
   function merge(base, over) {
@@ -464,9 +467,10 @@
     const r1 = pick(['M', 'W']), r2 = r1 === 'M' ? 'W' : 'M';
     const audio = [{ text: x.q, role: r1 }, { pause: 900 }];
     x.o.forEach((o, i) => { audio.push({ text: LETTERS[i], role: r2 }, { pause: 250 }, { text: o, role: r2 }, { pause: 700 }); });
-    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}</li>`).join('');
+    const traps = x.o.map((o, i) => (i === x.a ? null : trapOf(x.q, o)));
+    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}${traps[i] ? ` <span class="trap-tag">🪤 ${TRAP_NAME[traps[i].kind]}</span>` : ''}</li>`).join('');
     return {
-      id: x.id, section: 'part2', kind: 'choice', tag: 'Part 2・應答問題', hideText: true, hintable: true,
+      id: x.id, section: 'part2', kind: 'choice', tag: 'Part 2・應答問題', hideText: true, hintable: true, traps,
       prompt: '🎧 聽問句，選出最適當的回應',
       hintHtml: `<b>${esc(x.q)}</b>`,
       options: x.o, answer: x.a, audio, audioKey: x.id, audioFile: x.id,
@@ -665,6 +669,26 @@
   function tokenize(s) {
     return s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9'\s-]/g, ' ').split(/\s+/).filter(Boolean);
   }
+
+  // ── Part 2 陷阱偵測：錯誤選項跟問句用了同一個字 / 開頭相同的字（相似音），或 Wh- 問句用 Yes/No 回答 ──
+  const TRAP_STOP = new Set(('the and but for with are was were been its this that these those you your our they their his her '
+    + 'have has had will would can could should not yes there here what when where who why how which from about any some all just '
+    + 'than then into out over did does dont didnt isnt arent wasnt one two get got let lets sure please thanks thank '
+    + 'also very much many more most need needs make made take took give gave come came going still yet already').split(' '));
+  const trapWords = (s) => tokenize(s).map((w) => w.replace(/'.*$/, '').replace(/-/g, '')).filter((w) => w.length >= 3 && !TRAP_STOP.has(w));
+  function trapOf(question, option) {
+    const qw = trapWords(question), ow = trapWords(option);
+    for (const a of qw) for (const b of ow) {
+      if (a === b) return { kind: 'same', q: a, o: b };
+      const n = Math.min(a.length, b.length, 5);
+      if (n >= 4 && a.slice(0, n) === b.slice(0, n)) return { kind: 'sound', q: a, o: b };
+    }
+    if (/^(who|what|when|where|why|how|which)\b/i.test(question.trim()) && /^(yes|no)\b/i.test(option.trim())) return { kind: 'yesno' };
+    return null;
+  }
+  const TRAP_NAME = { same: '同字陷阱', sound: '相似音陷阱', yesno: 'Wh- 問句答 Yes/No' };
+  const trapLine = (t) => (t.kind === 'yesno' ? '問句是 Wh- 開頭，不能用 Yes / No 回答'
+    : `問句的「<b>${esc(t.q)}</b>」↔ 選項的「<b>${esc(t.o)}</b>」`);
   function dictQ(item) {
     return {
       id: item.id, section: 'dict', kind: 'input', tag: '聽寫挑戰', placeholder: '聽到什麼就打什麼',
@@ -705,6 +729,24 @@
     const sets = { p3: [P3, p3Q], p4: [P4, p4Q], p6: [P6, p6Q], p7: [P7, p7Q] }[p];
     if (sets) { const [ci, qi] = key.split('.').map(Number); const set = sets[0][ci]; return set && set.qs[qi] && sets[1](set, qi); }
     if (p === 'dv' || p === 'dp') { const item = DICT_POOL.find((d) => d.id === id); return item && dictQ(item); }
+    return null;
+  }
+
+  // 學習回報用：把題目 id 轉成一行文字（題目＋正解）
+  function describeItem(id) {
+    const k = id.indexOf(':'), p = id.slice(0, k), key = id.slice(k + 1);
+    const cut = (t, n = 80) => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+    if (p === 'v') { const w = WORD_BY_ID[id]; return w ? { part: '單字', q: `${w.w} (${w.pos})`, a: w.zh } : null; }
+    if (p === 'p5' && P5[+key]) { const x = P5[+key]; return { part: 'P5', q: cut(x.q), a: x.o[x.a] }; }
+    if (p === 'p2' && P2[+key]) { const x = P2[+key]; return { part: 'P2', q: cut(x.q), a: x.o[x.a] }; }
+    if (p === 'p1' && P1[+key]) { const x = P1[+key]; return { part: 'P1', q: cut(x.alt || 'photo'), a: x.o[x.a] }; }
+    if (p === 'g' && GIST[+key]) { const x = GIST[+key]; return { part: '開場', q: cut(x.q || x.text || ''), a: x.o ? x.o[x.a] : '' }; }
+    const sets = { p3: P3, p4: P4, p6: P6, p7: P7 }[p];
+    if (sets) {
+      const [ci, qi] = key.split('.').map(Number), x = sets[ci] && sets[ci].qs[qi];
+      if (x) return { part: p.toUpperCase(), q: cut(x.q || `空格 ${qi + 1}（${x.type || ''}）`), a: cut(x.o[x.a], 60) };
+    }
+    if (p === 'dv' || p === 'dp') { const item = DICT_POOL.find((d) => d.id === id); return item && { part: '聽寫', q: cut(item.text), a: '' }; }
     return null;
   }
 
@@ -787,7 +829,7 @@
     closeModal();
     if (!cfg.questions.length) { toast('目前沒有題目可以練習'); return; }
     session = {
-      ...cfg, i: 0, correct: 0, combo: 0, maxCombo: 0, xpGained: 0, results: [], killed: 0,
+      ...cfg, i: 0, correct: 0, combo: 0, maxCombo: 0, xpGained: 0, results: [], killed: 0, started: Date.now(), usedMs: 0,
       lastAudioKey: null, answered: false, hint: false, bossHp: cfg.boss ? cfg.boss.hp : 0,
     };
     renderQuestion();
@@ -795,14 +837,17 @@
 
   function renderQuestion() {
     const s = session, q = s.questions[s.i];
-    s.answered = false; s.hint = false;
+    s.answered = false; s.hint = false; s.qStart = Date.now();
+    const exam = s.exam && q.kind === 'group';   // 考試模式：只播一次、不能重播、聽完限時作答
     const monster = s.mode === 'monster' ? S.mistakes[q.id] : null;
     app().innerHTML = `
       <div class="sbar">
         <button class="icon-btn" id="quit" title="離開">✕</button>
         <div class="progress"><div style="width:${(s.i / s.questions.length) * 100}%"></div></div>
+        ${s.pace ? '<div class="pace-clock" id="paceClock"></div>' : ''}
         <div class="combo ${s.combo >= 3 ? 'hot' : ''}">${s.combo >= 2 ? '🔥×' + s.combo : ''}</div>
       </div>
+      ${s.banner && s.i === 0 ? `<div class="coach-banner">${s.banner}</div>` : ''}
       ${s.boss ? `
         <div class="boss" style="position:relative">
           <div class="boss-emoji" id="bossEmoji">${s.boss.emoji}</div>
@@ -821,19 +866,20 @@
           </div>
           <div class="hearts" id="monsterHp">${'💚'.repeat(monster.hp)}</div>
         </div>` : ''}
-      ${s.timer ? '<div class="timer"><div id="timerbar"></div></div>' : ''}
+      ${s.timer || exam || (s.pace && s.paceBar) ? '<div class="timer"><div id="timerbar"></div></div>' : ''}
       <div class="qcard${SPLIT_SECTIONS.includes(q.section) ? ' split' : ''}${q.kind === 'group' ? ' group' : ''}"><div class="q-left">
         <div class="qtag">${q.tag}${q.isNew ? '<span class="new">NEW</span>' : ''}${q.isReview ? '<span class="new review" title="以前答錯過，到期複習">🔁 複習</span>' : ''}${q.lvl ? `<span class="lvchip lv${q.lvl}" title="自動調整難度（依你目前的實力挑題）">${['', '簡單', '中等', '困難'][q.lvl]}</span>` : ''}</div>
         <div class="qprompt">${q.prompt}<div id="hintText"></div></div>
-        ${q.audio ? `<div class="audio-row">
+        ${exam ? `<div class="audio-row"><span class="exam-chip" id="examState">📖 預讀題目中</span><span class="hint" style="margin:0">考試模式：只播一次・聽完每題 ${s.answerSec} 秒作答・時間到自動送出</span></div>` : ''}
+        ${q.audio && !exam ? `<div class="audio-row">
             <button class="btn-audio" id="play">🔊 播放</button>
             <button class="btn-pause" id="pauseBtn" disabled title="暫停 / 繼續（快捷鍵 P）">⏸ 暫停</button>
             <div class="speed" title="語速">${RATES.map((r) => `<button data-rate="${r}" class="${S.settings.rate === r ? 'on' : ''}">×${r}</button>`).join('')}</div>
             ${q.hintable ? '<button class="btn-ghost" id="hint">👀 看文字（XP 減半）</button>' : ''}
             ${q.kind === 'group' ? '<button class="btn-ghost" id="showLines">🔍 逐句精聽</button><button class="btn-ghost" id="showScript">📜 逐字稿</button>' : ''}
           </div>` : ''}
-        ${q.kind === 'group' && !q.redo && S.settings.preview > 0 ? `<div class="preview-bar" id="previewBar">
-            <div>📖 <b>預讀題目</b>：<b id="pvSec">${S.settings.preview}</b> 秒後開始播放<span class="pv-tip">。先看三題在問什麼，點單字可以畫重點。</span></div>
+        ${q.kind === 'group' && !q.redo && previewSec(s) > 0 ? `<div class="preview-bar" id="previewBar">
+            <div>📖 <b>預讀題目</b>：<b id="pvSec">${previewSec(s)}</b> 秒後開始播放<span class="pv-tip">。先看三題在問什麼，點單字可以畫重點。</span></div>
             <div class="pvtrack"><i id="pvFill"></i></div>
             <button class="btn-secondary" id="pvSkip">讀好了，開始播放 ▶</button>
           </div>` : ''}
@@ -863,7 +909,13 @@
     const gr = document.querySelector('.qcard.group .qprompt > .graphic');
     if (gr) { const box = Object.assign(document.createElement('div'), { className: 'q-graphic' }); box.append(gr); document.querySelector('.q-left').append(box); }
     $('#quit').onclick = goHome;
-    if (q.audio) {
+    if (q.audio && exam) {
+      if (q.audioKey !== s.lastAudioKey) {
+        s.lastAudioKey = q.audioKey;
+        if ($('#previewBar')) startPreview(q);
+        else setTimeout(() => session === s && playExam(q), 300);
+      }
+    } else if (q.audio) {
       $('#play').onclick = () => Speech.play(q.audio, q.audioFile);
       $('#pauseBtn').onclick = () => Speech.toggle();
       document.querySelectorAll('[data-rate]').forEach((b) => {
@@ -909,14 +961,14 @@
         };
       });
       $('#submitGroup').onclick = answerGroup;
-      $('#showScript').onclick = () => {
+      if (!exam) $('#showScript').onclick = () => {
         const box = $('#scriptBox');
         const open = box.classList.toggle('hidden') === false;
         $('#showScript').textContent = open ? '📜 收起逐字稿' : '📜 逐字稿';
         // 作答前偷看逐字稿，這組 XP 減半（跟 Part 2 看文字一樣）
         if (open && !s.answered && !s.hint) { s.hint = true; toast('📜 作答前看逐字稿，這組 XP 減半'); }
       };
-      bindLines(q);
+      if (!exam) bindLines(q);
       document.querySelectorAll('.gq .w').forEach((w) => { w.onclick = () => w.classList.toggle('mk'); });
       $('#toggleZh').onclick = () => {
         const off = $('#scriptBox').classList.toggle('nozh');
@@ -930,6 +982,40 @@
       setTimeout(() => inp.focus(), 50);
     }
     if (s.timer) startTimer(s.timer + (q.audio ? 15 : 0));
+    if (s.pace) startPace();
+  }
+
+  // 考試模式的播放：播完才開始作答倒數，時間到自動送出（沒選的算錯）
+  function playExam(q) {
+    const s = session;
+    const st = $('#examState'); if (st) st.textContent = '🔊 播放中（只播一次）';
+    Speech.play(q.audio, q.audioFile).then((ok) => {
+      if (!ok || session !== s || s.questions[s.i] !== q || s.answered) return;
+      const st2 = $('#examState'); if (st2) st2.textContent = '✍️ 作答時間';
+      startTimer(s.answerSec * q.subs.length, () => { toast('⏰ 時間到，自動送出'); answerGroup(); });
+    });
+  }
+
+  // 配速：右上角顯示「已用時間 / 目標時間」（只算作答時間，看詳解不算）；Part 5 另有每題倒數條
+  let paceId = null;
+  const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${pad(t % 60)}`; };
+  function startPace() {
+    const s = session;
+    clearInterval(paceId);
+    let warned = false;
+    const tickPace = () => {
+      if (session !== s || s.answered) { clearInterval(paceId); return; }
+      const now = Date.now() - s.qStart, used = s.usedMs + now, budget = (s.i + 1) * s.pace * 1000;
+      const c = $('#paceClock');
+      if (c) { c.textContent = `⏱ ${mmss(used)} / 目標 ${mmss(budget)}`; c.classList.toggle('over', used > budget); }
+      if (s.paceBar) {
+        const bar = $('#timerbar'), pct = Math.max(0, 1 - now / (s.pace * 1000));
+        if (bar) { bar.style.width = (pct ? pct * 100 : 100) + '%'; bar.classList.toggle('danger', pct < 0.25); bar.classList.toggle('over', !pct); }
+        if (!pct && !warned) { warned = true; toast(`⏰ 超過 ${s.pace} 秒了，先猜一個！`); }
+      }
+    };
+    tickPace();
+    paceId = setInterval(tickPace, 250);
   }
 
   function renderAnswers(q) {
@@ -957,7 +1043,7 @@
     $('#hint').remove();
   }
 
-  function startTimer(sec) {
+  function startTimer(sec, onEnd) {
     stopTimer();
     const end = Date.now() + sec * 1000;
     timerId = setInterval(() => {
@@ -967,13 +1053,14 @@
       if (bar) { bar.style.width = pct * 100 + '%'; bar.classList.toggle('danger', pct < 0.25); }
       if (left <= 0) {
         stopTimer();
+        if (onEnd) { onEnd(); return; }
         toast('⏰ 時間到！');
         const inp = $('#inp');
         answer(-1, inp ? inp.value : '');
       }
     }, 100);
   }
-  function stopTimer() { clearInterval(timerId); timerId = null; }
+  function stopTimer() { clearInterval(timerId); timerId = null; clearInterval(paceId); paceId = null; }
 
   function answer(choice, typed) {
     const s = session;
@@ -982,9 +1069,16 @@
     s.answered = true;
     stopTimer();
 
-    let correct, detail = '';
+    const ms = Date.now() - s.qStart;
+    s.usedMs += ms;
+    let correct, detail = '', trap = null;
     if (q.kind === 'choice') {
       correct = choice === q.answer;
+      if (q.traps && q.traps.some(Boolean)) {
+        trap = !correct && choice >= 0 ? q.traps[choice] : null;
+        S.traps.seen++;
+        if (trap) { S.traps.fell++; S.traps[trap.kind]++; detail = `<div class="trap-box">🪤 <b>你掉進「${TRAP_NAME[trap.kind]}」</b>：${trapLine(trap)}。聽到跟問句一樣或很像的字，先懷疑它。</div>`; }
+      }
       document.querySelectorAll('.opt').forEach((b, i) => {
         b.disabled = true;
         if (q.hideText) b.querySelector('.otext').textContent = q.options[i];
@@ -1000,7 +1094,7 @@
 
     const gained = record(q, correct);
     const last = s.results[s.results.length - 1];
-    if (last) last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null;
+    if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; if (trap) last.trap = trap.kind; }
     if (s.onAnswer) s.onAnswer(s);
     if (s.adapt) s.adapt(s);
     const qc = document.querySelector('.qcard'); if (qc) qc.classList.add('answered');
@@ -1033,14 +1127,16 @@
   }
 
   let previewTimer = null;
+  // 預讀秒數：依設定；考試模式（耐力訓練）至少 15 秒
+  const previewSec = (s) => (s && s.exam ? Math.max(15, S.settings.preview) : S.settings.preview);
   function startPreview(q) {
-    const s = session, total = S.settings.preview;
+    const s = session, total = previewSec(s);
     const end = Date.now() + total * 1000;
     const go = () => {
       clearInterval(previewTimer);
       const bar = $('#previewBar');
       if (bar) bar.remove();
-      if (session === s && s.questions[s.i] === q) Speech.play(q.audio, q.audioFile);
+      if (session === s && s.questions[s.i] === q) { if (s.exam) playExam(q); else Speech.play(q.audio, q.audioFile); }
     };
     clearInterval(previewTimer);
     previewTimer = setInterval(() => {
@@ -1052,7 +1148,7 @@
     }, 100);
     $('#pvSkip').onclick = go;
     // 按播放鍵也等於跳過預讀
-    $('#play').addEventListener('click', () => { clearInterval(previewTimer); const bar = $('#previewBar'); if (bar) bar.remove(); });
+    if ($('#play')) $('#play').addEventListener('click', () => { clearInterval(previewTimer); const bar = $('#previewBar'); if (bar) bar.remove(); });
   }
 
   function bindLines(q) {
@@ -1097,6 +1193,9 @@
     if (!s || s.answered) return;
     const g = s.questions[s.i];
     s.answered = true;
+    stopTimer();
+    const ms = Date.now() - s.qStart;
+    s.usedMs += ms;
     const card = document.querySelector('.qcard'); if (card) card.classList.add('answered');
     let right = 0, gained = 0;
     g.subs.forEach((sub, j) => {
@@ -1112,9 +1211,21 @@
       const tab = document.querySelector(`.gtabs [data-tab="${j}"]`);
       if (tab) { tab.classList.add(ok ? 'ok' : 'ng'); tab.querySelector('.gt-n').textContent = ok ? '✅' : '❌'; }
       // 重寫只是練習：不給 XP、不動統計和錯題怪物
-      if (!g.redo) gained += record(sub, ok);
+      if (!g.redo) {
+        gained += record(sub, ok);
+        const last = s.results[s.results.length - 1];
+        last.chosen = choice != null ? sub.options[choice] : null; last.ms = Math.round(ms / g.subs.length); last.gi = s.i;
+      }
       if (ok) right++;
     });
+    if (s.exam && !g.redo) {
+      // 考試模式：不看詳解，直接下一組（跟正式考試一樣），結束後再一起檢討
+      Speech.stop();
+      const ended = s.i + 1 >= s.questions.length;
+      setTimeout(() => { if (session !== s) return; if (ended) finish(); else { s.i++; renderQuestion(); window.scrollTo(0, 0); } }, 700);
+      toast(`第 ${s.i + 1} 組送出・下一組`);
+      return;
+    }
     Sfx.play(right === g.subs.length ? 'ok' : 'ng');
     $('#submitGroup').remove();
     const ended = s.i + 1 >= s.questions.length;
@@ -1219,10 +1330,37 @@
     }
   }
 
+  // ── 每回合紀錄（學習回報用）──
+  function logSession(s) {
+    if (!s || s.logged || !s.results.length || s.boss) return;
+    s.logged = true;
+    const res = s.results, d = new Date();
+    const e = { ts: Date.now(), d: today(), at: `${pad(d.getHours())}:${pad(d.getMinutes())}`, mode: s.modeKey,
+      n: res.length, c: res.filter((r) => r.correct).length, sec: Math.round(s.usedMs / 1000) };
+    const ms = res.map((r) => r.ms).filter(Boolean);
+    if (ms.length) e.avg = Math.round(ms.reduce((a, b) => a + b, 0) / ms.length / 100) / 10;
+    if (s.pace) e.slow = res.filter((r) => r.ms > s.pace * 1000).length;
+    if (res.some((r) => r.q.traps && r.q.traps.some(Boolean))) {
+      e.trapQ = res.filter((r) => r.q.traps && r.q.traps.some(Boolean)).length;
+      e.trap = res.filter((r) => r.trap).length;
+    }
+    if (s.exam && new Set(res.map((r) => r.gi)).size >= 2) {
+      const groups = [...new Set(res.map((r) => r.gi))], cut = groups[Math.floor(groups.length / 2)];
+      const h1 = res.filter((r) => r.gi < cut), h2 = res.filter((r) => r.gi >= cut);
+      e.half = [h1.filter((r) => r.correct).length, h1.length, h2.filter((r) => r.correct).length, h2.length];
+      e.blank = res.filter((r) => r.chosen == null).length;
+    }
+    e.wrong = res.filter((r) => !r.correct).slice(0, 15).map((r) => [r.q.id, r.chosen == null ? null : String(r.chosen).slice(0, 60), r.trap || null]);
+    S.log.push(e);
+    if (S.log.length > 500) S.log.splice(0, S.log.length - 500);
+    save();
+  }
+
   function finish() {
     Speech.stop(); stopTimer();
     const s = session;
     s.done = true;
+    logSession(s);
     const total = s.results.length;
     const acc = total ? Math.round((s.correct / total) * 100) : 0;
     let emoji = acc >= 90 ? '🏆' : acc >= 70 ? '🎉' : acc >= 50 ? '💪' : '🌱';
@@ -1241,11 +1379,21 @@
         extra = `<p>Boss 剩下 ${Math.max(0, s.bossHp)} HP，再練一下回來挑戰！</p>`;
       }
     }
+    const last = S.log[S.log.length - 1];
+    if (last && last.ts && s.logged && Date.now() - last.ts < 5000) {
+      if (last.half) {
+        const [c1, t1, c2, t2] = last.half, p1 = Math.round((c1 / t1) * 100), p2 = Math.round((c2 / t2) * 100);
+        extra += `<p>🏃 前半 <b>${c1}/${t1}</b>（${p1}%）・後半 <b>${c2}/${t2}</b>（${p2}%）${t2 && p2 < p1 - 15 ? '<br><small>後半明顯掉分：專注力還撐不住，下一題沒聽到就先猜、馬上看下一題。</small>' : ''}</p>`;
+        if (last.blank) extra += `<p><small>有 ${last.blank} 題沒作答就時間到，要先猜一個再說。</small></p>`;
+      }
+      if (last.trapQ != null) extra += `<p>🪤 陷阱題 ${last.trapQ} 題，掉進去 <b>${last.trap}</b> 次${last.trap ? '' : '，很好 👍'}</p>`;
+      if (s.pace && last.avg != null) extra += `<p>⏱ 平均每題 <b>${last.avg}</b> 秒（目標 ${s.pace} 秒）・超時 ${last.slow} 題</p>`;
+    }
     if (s.mode === 'monster' && s.killed) extra += `<p>打倒了 <b>${s.killed}</b> 隻錯題怪物 👾（每隻 +20 XP）</p>`;
     if (total >= 10 && s.correct === total) { S.perfectRounds++; confetti(); }
     checkBadges();
-    save();
     markTask(s.modeKey);
+    save();
     if (s.onFinish) return s.onFinish(s);
 
     const wrong = s.results.filter((r) => !r.correct);
@@ -1263,8 +1411,10 @@
         ${wrong.length ? `<details class="review"><summary>📝 本回合錯題（${wrong.length}）— 已變成錯題怪物</summary><ul>${wrong.map((r) => `<li>${r.q.explain}</li>`).join('')}</ul></details>` : ''}
         <button class="btn-primary" id="again">再來一回合</button>
         <button class="btn-secondary" id="home">回首頁</button>
+        ${window.Coach ? '<button class="btn-ghost" id="report">📤 產生學習回報</button>' : ''}
       </div>`;
-    $('#again').onclick = () => MODES[s.modeKey].start();
+    $('#again').onclick = () => MODES[s.modeKey].start(s.opts);
+    if ($('#report')) $('#report').onclick = () => window.Coach.report();
     $('#home').onclick = renderHome;
   }
 
@@ -1290,7 +1440,7 @@
         : `<p>這一回合已作答 <b>${n}/${total}</b> 題。答過的題目和 XP 都已經記錄，沒做完的題目不會保留。</p>`}
       <button class="btn-primary" data-close>繼續作答</button>
       <button class="btn-secondary" id="leaveYes">離開</button>`);
-    $('#leaveYes').onclick = () => { closeModal(); if (s.onQuit) { s.done = true; Speech.stop(); stopTimer(); s.onQuit(s); } else onLeave(); };
+    $('#leaveYes').onclick = () => { closeModal(); logSession(s); if (s.onQuit) { s.done = true; Speech.stop(); stopTimer(); s.onQuit(s); } else onLeave(); };
   }
   function goHome() {
     if (window.Cloud && !window.Cloud.loggedIn()) return;            // 登入畫面
@@ -1380,29 +1530,62 @@
   // ───────────────────────── 模式 ─────────────────────────
   const MODES = {
     vocab: {
-      start() {
-        const due = shuffle(dueWords()).slice(0, 10);
-        let words = due.concat(shuffle(newWords()).sort((a, b) => a.tier - b.tier).slice(0, 10 - due.length));
-        if (!words.length) { words = shuffle(WORDS).slice(0, 10); toast('全部單字都學過了，隨機複習一輪！'); }
-        startSession({ modeKey: 'vocab', questions: words.map((w) => vocabQ(w, vocabKindFor(w), true)) });
+      start(opts = {}) {
+        const n = opts.n || 10;
+        const due = shuffle(dueWords()).slice(0, n);
+        let words = due.concat(shuffle(newWords()).sort((a, b) => a.tier - b.tier).slice(0, n - due.length));
+        if (!words.length) { words = shuffle(WORDS).slice(0, n); toast('全部單字都學過了，隨機複習一輪！'); }
+        startSession({ modeKey: 'vocab', opts, questions: words.map((w) => vocabQ(w, vocabKindFor(w), true)) });
       },
     },
     part5: { start() { startSession({ modeKey: 'part5', questions: singles(P5, 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5') }); } },
     part2: { start() { startSession({ modeKey: 'part2', questions: singles(P2, 10, p2Q), adapt: adaptNext(P2, p2Q, 'part2') }); } },
     part1: { start() { startSession({ modeKey: 'part1', questions: singles(P1, 6, p1Q), adapt: adaptNext(P1, p1Q, 'part1') }); } },
-    part3: { start() { startSession({ modeKey: 'part3', questions: groups(P3, 3, p3Q, '聽對話') }); } },
-    part4: { start() { startSession({ modeKey: 'part4', questions: groups(P4, 3, p4Q, '聽獨白') }); } },
-    part6: { start() { startSession({ modeKey: 'part6', questions: setQuestions(P6, 2, p6Q) }); } },
+    part3: { start(opts = {}) { startSession({ modeKey: 'part3', opts, questions: groups(P3, opts.n || 3, p3Q, '聽對話') }); } },
+    part4: { start(opts = {}) { startSession({ modeKey: 'part4', opts, questions: groups(P4, opts.n || 3, p4Q, '聽獨白') }); } },
+    part6: { start(opts = {}) { startSession({ modeKey: 'part6', opts, questions: setQuestions(P6, opts.n || 2, p6Q) }); } },
+
+    // ── 專屬訓練 ──
+    // Part 2 陷阱特訓：只出「錯誤選項裡有同字 / 相似音 / Yes-No 陷阱」的題目，答錯會標出掉進哪種陷阱
+    p2trap: {
+      start(opts = {}) {
+        const pool = P2.filter((x) => x.o.some((o, i) => i !== x.a && trapOf(x.q, o)));
+        const n = opts.n || 12;
+        const dueIds = new Set(dueMistakeIds('p2:'));
+        const rev = pool.filter((x) => dueIds.has(x.id)).slice(0, Math.max(1, Math.round(n * 0.3)));
+        const rest = leastSeen(pool.filter((x) => !rev.includes(x)), n - rev.length);
+        startSession({ modeKey: 'p2trap', opts, questions: shuffle([...rev, ...rest]).map((x) => tagReview(p2Q(x), rev.includes(x))),
+          banner: '🪤 <b>陷阱特訓</b>：每題都藏著陷阱選項。聽到<b>跟問句一樣或很像的字</b>先懷疑它；正確答案常常是反問、「還沒決定」這類間接回答。' });
+      },
+    },
+    // Part 4 耐力訓練：連續 N 組，只播一次、聽完每題 8 秒、自動送出、中間不看詳解
+    p4run: {
+      start(opts = {}) {
+        startSession({ modeKey: 'p4run', opts, exam: true, answerSec: 8, questions: groups(P4, opts.n || 5, p4Q, '聽獨白'),
+          banner: '🏃 <b>耐力訓練</b>：跟正式考試一樣只播一次，播完每題 8 秒作答、時間到自動送出，中間不看詳解。<b>先讀題目</b>；一題沒聽到就馬上猜，眼睛移到下一題。' });
+      },
+    },
+    // Part 5 計時快答：每題 20 秒倒數條＋整回合配速
+    p5speed: {
+      start(opts = {}) {
+        startSession({ modeKey: 'p5speed', opts, pace: 20, paceBar: true, questions: singles(P5, opts.n || 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5'),
+          banner: '⏱️ <b>計時快答</b>：每題 20 秒內作答。看不懂就先猜，正式考試要把時間留給 Part 7。' });
+      },
+    },
+    // Part 7 配速閱讀：每題目標 1 分鐘（含讀文章）
+    p7pace: { start(opts = {}) { MODES.part7.start({ ...opts, pace: true }); } },
     part7: {
-      start() {
+      start(opts = {}) {
         // 湊到 8 題以上，多篇閱讀一組就有 5 題
         // 先放 1 組到期的錯題（如果有），再補少練過的
         const due = dueMistakeIds('p7:', true).map((id) => P7.find((x) => x.id === id)).filter(Boolean).slice(0, 1);
         const sets = [...due];
         let n = due.reduce((a, x) => a + x.qs.length, 0);
         const rest = P7.filter((x) => !due.includes(x));
-        for (const set of adaptiveOn() ? pickAdaptive(rest, rest.length, 'part7') : leastSeen(rest, rest.length)) { if (n >= 8) break; sets.push(set); n += set.qs.length; }
-        startSession({ modeKey: 'part7', questions: sets.flatMap((set) => set.qs.map((_, i) => tagReview(p7Q(set, i), due.includes(set)))) });
+        const want = opts.n || 8;
+        for (const set of adaptiveOn() ? pickAdaptive(rest, rest.length, 'part7') : leastSeen(rest, rest.length)) { if (n >= want) break; sets.push(set); n += set.qs.length; }
+        const pace = opts.pace ? { modeKey: 'p7pace', pace: 60, banner: '📰 <b>配速閱讀</b>：每題目標 1 分鐘（含讀文章）。先看題目再回文章找答案，右上角的時鐘變紅就要加快。' } : { modeKey: 'part7' };
+        startSession({ ...pace, opts, questions: sets.flatMap((set) => set.qs.map((_, i) => tagReview(p7Q(set, i), due.includes(set)))) });
       },
     },
     dict: { start() { startSession({ modeKey: 'dict', questions: leastSeen(DICT_POOL, 6).map(dictQ) }); } },
@@ -1520,7 +1703,7 @@
       </section>
       </div>
 
-      ${tasksCard()}
+      ${window.Coach ? window.Coach.card() : tasksCard()}
       ${window.Cloud ? window.Cloud.homeCard() : ''}
       ${window.Exam ? window.Exam.homeCard('top') : ''}
       </aside><div class="home-main">
@@ -1561,6 +1744,7 @@
 
     document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => MODES[b.dataset.mode].start(); });
     document.querySelectorAll('[data-task]').forEach((b) => { b.onclick = () => runTask(b.dataset.task); });
+    if (window.Coach) window.Coach.bind();
     const pg = $('#btnProgress'); if (pg) pg.onclick = () => window.Progress && window.Progress.show();
     if (window.Exam) window.Exam.bindHome();
     $('#btnSettings').onclick = showSettings;
@@ -1635,6 +1819,7 @@
       <label class="setting"><span>AI 真人語音 <small>${Object.keys(window.AUDIO_FILES || {}).length} 個音檔</small></span><input type="checkbox" id="setAi" ${st.aiVoice ? 'checked' : ''}></label>
       <label class="setting"><span>Part 3/4 預讀倒數</span>
         <select id="setPreview">${[[0, '關閉'], [5, '5 秒'], [10, '10 秒'], [15, '15 秒（建議）'], [20, '20 秒'], [30, '30 秒']].map(([v, t]) => `<option value="${v}" ${st.preview === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="setting"><span>預計考試日期</span><input type="date" id="setExam" value="${esc(st.examDate || (window.COACH_PLAN || {}).examDate || '')}"></label>
       <label class="setting"><span>每日目標題數</span><input type="number" id="setGoal" min="5" max="200" value="${st.dailyGoal}"></label>
       <label class="setting"><span>音效</span><input type="checkbox" id="setSound" ${st.sound ? 'checked' : ''}></label>
       <label class="setting"><span>自動調整難度 <small>依實力挑題，答對率維持約 80%</small></span><input type="checkbox" id="setAdaptive" ${st.adaptive !== false ? 'checked' : ''}></label>
@@ -1651,6 +1836,7 @@
     $('#setGoal').onchange = (e) => { st.dailyGoal = Math.max(5, Math.min(200, +e.target.value || 30)); save(); };
     $('#setSound').onchange = (e) => { st.sound = e.target.checked; save(); };
     $('#setAdaptive').onchange = (e) => { st.adaptive = e.target.checked; save(); };
+    $('#setExam').onchange = (e) => { st.examDate = e.target.value || null; save(); };
     $('#setPreview').onchange = (e) => { st.preview = +e.target.value; save(); };
     $('#setAi').onchange = (e) => { st.aiVoice = e.target.checked; save(); };
     $('#testVoice').onclick = () => Speech.play([{ text: 'Where is the nearest post office?', role: 'W' }, { pause: 300 }, { text: 'It\'s just around the corner.', role: 'M' }], 'p3:0');
@@ -1696,6 +1882,7 @@
       const sub = $('#submitGroup');
       if (sub && !sub.disabled) { sub.click(); return; }
     }
+    if (session.exam && q.kind === 'group') return;   // 考試模式不能重播 / 暫停
     if (!inInput && e.key.toLowerCase() === 'r' && q.audio) Speech.play(q.audio, q.audioFile);
     if (!inInput && e.key.toLowerCase() === 'p' && q.audio) Speech.toggle();
   });
@@ -1721,6 +1908,8 @@
     // 給 js/cloud.js（登入、雲端進度、排行榜）使用
     defaultState, weekId, currentStreak, totalCorrect, questionFromId, startSession, goHome,
     skillOf, skillLabel, PARTS7, PART_LABEL, LEVEL_RATING, masteredCount, WORDS,
+    // 給 js/coach.js（個人教練、學習回報）使用
+    MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
     replaceState(data) { S = merge(defaultState(), data || {}); save(); },
   };
 
