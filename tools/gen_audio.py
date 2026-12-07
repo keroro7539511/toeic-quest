@@ -251,6 +251,18 @@ async def make_clip(voice, text, sem):
                 err = e
                 path.unlink(missing_ok=True)
             await asyncio.sleep(1.5 * (attempt + 1))
+        # 少數句子某個聲音一直產生失敗（例如 en-AU-WilliamMultilingualNeural 偶爾對特定句子回傳空白）：
+        # 改用同性別的備用聲音，存在原本的檔名，避免整批中斷
+        backup = 'en-US-GuyNeural' if voice in MALE else 'en-US-JennyNeural'
+        if backup != voice:
+            try:
+                await edge_tts.Communicate(text, backup).save(str(path))
+                if path.stat().st_size > 0:
+                    print(f'  ⚠️ {voice} 無法產生，改用 {backup}：{text[:50]}')
+                    return
+            except Exception as e:
+                err = e
+                path.unlink(missing_ok=True)
         raise RuntimeError(f'產生失敗：{voice} {text!r}：{err}')
 
 
