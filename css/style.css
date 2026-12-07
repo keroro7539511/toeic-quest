@@ -788,3 +788,5 @@ body:has(.auth) .topbar { display: none; }
 .att-col small { font-size: 10.5px; }
 .coach-focus { font-size: 13px; margin-bottom: 8px; }
 .coach-focus b { color: var(--fire); }
+.opt.locked { opacity: .45; pointer-events: none; }
+.lock-tip { font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }

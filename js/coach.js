@@ -145,7 +145,7 @@
     const b = menu().find((x) => x.mode === mode) || {};
     if (mode === 'mini-listening' || mode === 'mini-reading') return $(mode === 'mini-listening' ? '#miniL' : '#miniR')?.click();
     if (mode === 'mock') return $('#examCard')?.click();
-    if (T.MODES[mode]) T.MODES[mode].start({ ...(b.n ? { n: b.n } : {}), ...(mode === 'listenrun' ? { min: b.min } : {}) });
+    if (T.MODES[mode]) T.MODES[mode].start({ ...(b.n ? { n: b.n } : {}), ...(mode === 'listenrun' ? { min: b.min } : {}), ...(b.minSec ? { minSec: b.minSec } : {}) });
   }
 
   function bind() {

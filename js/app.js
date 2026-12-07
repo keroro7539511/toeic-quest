@@ -63,8 +63,13 @@
     for (const k in over) base[k] = isObj(base[k]) && isObj(over[k]) ? merge(base[k], over[k]) : over[k];
     return base;
   }
+  // 舊資料整理：單字的錯題怪物移除（單字有自己的複習排程，不用重複複習）
+  function tidy(st) {
+    for (const id of Object.keys(st.mistakes || {})) if (id.startsWith('v:')) delete st.mistakes[id];
+    return st;
+  }
   function load() {
-    try { const raw = JSON.parse(localStorage.getItem(STORE_KEY)); if (raw) return merge(defaultState(), raw); } catch (e) { /* 壞檔就重來 */ }
+    try { const raw = JSON.parse(localStorage.getItem(STORE_KEY)); if (raw) return tidy(merge(defaultState(), raw)); } catch (e) { /* 壞檔就重來 */ }
     return defaultState();
   }
   // 本週（週一開始）的 XP：每次存檔時把 XP 的增加量記到這週，排行榜用
@@ -432,8 +437,12 @@
     S.srs[w.id] = s;
   }
 
+  // 中文意思拆成一個個義項（去掉括號註解），用來排除「意思重疊」的錯誤選項
+  const senses = (zh) => zh.split(/[；;，,、\/]/).map((x) => x.replace(/[（(].*?[)）]/g, '').trim()).filter(Boolean);
   function distractors(w, field, n = 3, samePos = false) {
-    let pool = shuffle(WORDS.filter((x) => x.id !== w.id));
+    const mine = new Set(senses(w.zh));
+    // 意思有重疊的字不能當錯誤選項（例如 however／while 都有「然而」、assign／appoint 都是「指派」）
+    let pool = shuffle(WORDS.filter((x) => x.id !== w.id && !senses(x.zh).some((z) => mine.has(z))));
     pool.sort((a, b) => {
       const score = (x) => (samePos && x.pos === w.pos ? 0 : 1) + (x.cat === w.cat ? 0 : 0.5);
       return score(a) - score(b);
@@ -1109,6 +1118,20 @@
       setTimeout(() => $('#learnNext') && $('#learnNext').focus({ preventScroll: true }), 50);
     } else if (q.kind === 'choice') {
       document.querySelectorAll('.opt').forEach((b) => { b.onclick = () => answer(+b.dataset.i); });
+      // 最短思考時間：前幾秒選項鎖住，避免沒看清楚就選
+      if (s.minSec) {
+        s.locked = true;
+        const opts = document.querySelectorAll('.opt'), tip = document.createElement('div');
+        tip.className = 'lock-tip'; document.querySelector('.answers').before(tip);
+        opts.forEach((b) => b.classList.add('locked'));
+        const t0 = Date.now(), tick = () => {
+          if (session !== s || s.questions[s.i] !== q) return;
+          const left = Math.ceil((s.minSec * 1000 - (Date.now() - t0)) / 1000);
+          if (left > 0) { tip.textContent = `🔒 先判斷題型（詞性／時態／介系詞／單字）… ${left}`; setTimeout(tick, 200); return; }
+          s.locked = false; tip.remove(); opts.forEach((b) => b.classList.remove('locked'));
+        };
+        tick();
+      }
     } else {
       const inp = $('#inp');
       $('#inform').onsubmit = (e) => { e.preventDefault(); answer(null, inp.value); };
@@ -1199,7 +1222,7 @@
 
   function answer(choice, typed) {
     const s = session;
-    if (!s || s.answered) return;
+    if (!s || s.answered || (s.locked && choice !== -1)) return;
     const q = s.questions[s.i];
     s.answered = true;
     stopTimer();
@@ -1439,7 +1462,7 @@
         delete S.mistakes[q.id]; S.monstersDefeated++; s.killed++; xp += 20;
         if (s.mode !== 'monster') toast('👾 打倒一隻錯題怪物！+20 XP');
       } else m.due = addDays(today(), 3);
-    } else if (!correct) {
+    } else if (!correct && q.section !== 'vocab') {   // 單字答錯交給單字複習（SRS），不重複變成錯題怪物
       S.mistakes[q.id] = { hp: 2, due: addDays(today(), 1) };
     }
 
@@ -1588,9 +1611,15 @@
         ${wrong.length ? `<details class="review"><summary>📝 本回合錯題（${wrong.length}）— 已變成錯題怪物</summary><ul>${wrong.map((r) => `<li>${r.q.explain}</li>`).join('')}</ul></details>` : ''}
         <button class="btn-primary" id="again">再來一回合</button>
         <button class="btn-secondary" id="home">回首頁</button>
+        ${s.exam && wrong.some((r) => r.q.seenId) ? '<button class="btn-secondary" id="redoWrong">🔍 錯的組用逐句精聽重做（建議）</button>' : ''}
         ${window.Coach ? '<button class="btn-ghost" id="report">📤 產生學習回報</button>' : ''}
       </div>`;
-    $('#again').onclick = () => MODES[s.modeKey].start(s.opts);
+    $('#again').onclick = () => (MODES[s.modeKey] ? MODES[s.modeKey].start(s.opts) : renderHome());
+    if ($('#redoWrong')) $('#redoWrong').onclick = () => {
+      const ids = [...new Set(wrong.map((r) => r.q.seenId).filter(Boolean))];
+      const qs = ids.map((id) => { const [p, k] = id.split(':'); const list = p === 'p3' ? P3 : P4; const set = list[+k]; return set && groupQ(set, p === 'p3' ? p3Q : p4Q, p === 'p3' ? '聽對話' : '聽獨白', true); }).filter(Boolean);
+      startSession({ modeKey: 'redo', questions: qs, banner: '🔍 <b>錯的組重做</b>：可以重播、用「逐句精聽」找出答案在哪一句、看逐字稿。這輪不計分。' });
+    };
     if ($('#report')) $('#report').onclick = () => window.Coach.report();
     $('#home').onclick = renderHome;
   }
@@ -1776,8 +1805,11 @@
     // Part 5 計時快答：每題 20 秒倒數條＋整回合配速
     p5speed: {
       start(opts = {}) {
-        startSession({ modeKey: 'p5speed', opts, pace: 20, paceBar: true, questions: singles(P5, opts.n || 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5'),
-          banner: '⏱️ <b>計時快答</b>：每題 20 秒內作答。看不懂就先猜，正式考試要把時間留給 Part 7。' });
+        const lock = opts.minSec || 0;
+        startSession({ modeKey: 'p5speed', opts, pace: 20, paceBar: true, minSec: lock, questions: singles(P5, opts.n || 10, p5Q), adapt: adaptNext(P5, p5Q, 'part5'),
+          banner: lock
+            ? `⏱️ <b>計時快答</b>：每題前 <b>${lock} 秒</b>選項先鎖住，先看空格前後判斷是<b>詞性、時態、介系詞還是單字題</b>，再選答案；20 秒內作答。`
+            : '⏱️ <b>計時快答</b>：每題 20 秒內作答。看不懂就先猜，正式考試要把時間留給 Part 7。' });
       },
     },
     // Part 7 配速閱讀：每題目標 1 分鐘（含讀文章）
@@ -2126,7 +2158,7 @@
     MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
     queueWords, curveOf, dropAt, curveHtml, curveText,
     vocabStatus: () => ({ newCount: vocabDay().newCount, quota: newQuota(), due: dueWords().length, done: vocabDoneToday(), left: newWords().length }),
-    replaceState(data) { S = merge(defaultState(), data || {}); save(); },
+    replaceState(data) { S = tidy(merge(defaultState(), data || {})); save(); },
   };
 
   Speech.init();

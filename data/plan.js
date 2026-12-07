@@ -14,9 +14,11 @@
 // v4（2026-12-04）：單字改成「每天 10 個新字＋到期複習全部做完」（約 8 分鐘），每天都排；其他項目微調讓平日維持約 30 分鐘
 // v5（2026-12-04）：模擬考聽力從第 15 分鐘開始掉分（Q1–40 七成，Q41–50 三成，Q71–100 約三成）→ 新增「聽力長跑」
 //   每週拉長：12 → 18 → 25 → 32 → 40 分鐘；第 5–8 週拆成 5–6、7–8 兩段；提醒加入恍神時的應對方法
+// v6（2026-12-07，第 1 次回報）：Part 2 陷阱 92%、0 次掉入 → 只留週三；開場猜情境 70% → 週一加到 15 題、週五取代陷阱特訓；
+//   Part 5 平均 9 秒只對 60% → 第 1–4 週每題前 8 秒鎖選項；耐力訓練加「錯的組用逐句精聽重做」；週末兩天沒練，待確認週末時間
 window.COACH_PLAN = {
-  version: 5,
-  updated: '2026-12-04',
+  version: 6,
+  updated: '2026-12-07',
   start: '2026-12-04',          // 第 1 週從這天開始（每週 7 天）
   examDate: '2027-02-27',       // 預計考試日（可在 ⚙️ 設定改）
   target: 750,
@@ -30,11 +32,13 @@ window.COACH_PLAN = {
       focus: [
         'Part 4 錯的題目多半是「目的／主旨／聽眾是誰」→ 答案在開頭一兩句',
         '專注力：模擬考從第 15 分鐘開始掉分 → 週二、五、日「聽力長跑」12 分鐘',
-        'Part 2 選項跟問句有同一個字或很像的字 → 先懷疑它',
-        'Part 5 不要急：你平均 8.8 秒就作答，但只對一半，20 秒用完',
+        'Part 2 陷阱已經穩了（12 題 0 次掉入），改成每週三維持一次',
+        'Part 5 前 8 秒選項先鎖住：先看空格前後，判斷是詞性、時態、介系詞還是單字題',
       ],
       pass: '陷阱特訓 ≥ 85%・開場猜情境 ≥ 80%・Part 4 耐力 ≥ 55%',
       notes: [
+        '「How did … go?」問的是結果怎麼樣，不是用什麼方法：答案會是「很順利」「客戶要改提案」，不是 By taxi。',
+        '耐力訓練錯的組，一定要按「錯的組用逐句精聽重做」：你 12/4 和 12/7 碰到同一組 Part 4，三題選了一樣的錯答案。',
         'Part 3/4 第一題幾乎都在問主旨、地點或身分：開頭兩句一定要專心聽。',
         'Part 2 正確答案常是反問、「我不確定」、「已經處理了」這類間接回答。',
         'Part 5 先看空格前後：前面是 the／a／所有格 → 名詞；修飾動詞 → 副詞。',
@@ -44,10 +48,9 @@ window.COACH_PLAN = {
       ],
       days: {
         1: [
-          { mode: 'gist', n: 10, min: 3, why: '練開頭兩句抓主旨' },
+          { mode: 'gist', n: 15, min: 4, why: '練開頭兩句抓主旨' },
           { mode: 'p4run', n: 5, min: 6 },
-          { mode: 'p2trap', n: 12, min: 4 },
-          { mode: 'p5speed', n: 15, min: 5, why: '用滿 20 秒，先看空格前後' },
+          { mode: 'p5speed', n: 15, min: 5, why: '前 8 秒選項鎖住：先判斷題型再選', minSec: 8 },
           { mode: 'vocab', min: 8 },
           { mode: 'monster', min: 5 },
         ],
@@ -68,13 +71,13 @@ window.COACH_PLAN = {
           { mode: 'gist', n: 10, min: 3 },
           { mode: 'p4run', n: 5, min: 6 },
           { mode: 'part6', n: 1, min: 4 },
-          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'p5speed', n: 15, min: 5, minSec: 8, why: '前 8 秒選項鎖住：先判斷題型再選' },
           { mode: 'vocab', min: 8 },
         ],
         5: [
           { mode: 'listenrun', min: 12 },
-          { mode: 'p2trap', n: 12, min: 4 },
-          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'p5speed', n: 10, min: 4, minSec: 8, why: '前 8 秒選項鎖住：先判斷題型再選' },
           { mode: 'vocab', min: 8 },
         ],
         6: [
@@ -112,7 +115,7 @@ window.COACH_PLAN = {
         1: [
           { mode: 'p4run', n: 6, min: 7 },
           { mode: 'gist', n: 10, min: 3 },
-          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'p5speed', n: 15, min: 5, minSec: 8, why: '前 8 秒選項鎖住：先判斷題型再選' },
           { mode: 'p7pace', n: 8, min: 8 },
           { mode: 'vocab', min: 8 },
         ],
@@ -129,14 +132,14 @@ window.COACH_PLAN = {
         ],
         4: [
           { mode: 'p3run', n: 5, min: 7 },
-          { mode: 'p5speed', n: 15, min: 5 },
+          { mode: 'p5speed', n: 15, min: 5, minSec: 8, why: '前 8 秒選項鎖住：先判斷題型再選' },
           { mode: 'part6', n: 1, min: 4 },
           { mode: 'vocab', min: 8 },
           { mode: 'monster', min: 5 },
         ],
         5: [
           { mode: 'listenrun', min: 18 },
-          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'p5speed', n: 10, min: 4, minSec: 8, why: '前 8 秒選項鎖住：先判斷題型再選' },
           { mode: 'vocab', min: 8 },
         ],
         6: [
