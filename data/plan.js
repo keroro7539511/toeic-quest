@@ -19,14 +19,16 @@
 // v7（2026-12-10，第 2 次回報）：3 天只練 43 題、單字 3 天沒做 → 每天菜單第一項改成單字，加「沒時間時的最低限度」；
 //   聽力長跑第 5–10 分鐘掉到 50% → 第 3–4 週先拉到 15 分鐘（原 18）；Part 2 陷阱 18 題 0 次掉入 → 改選做；
 //   錯題怪物 84 隻到期 → 清錯題改成先出最早到期的
+// v8（2026-12-11）：週末比較難排 → 週六、週日只留約 15 分鐘（單字＋一項短練習），長跑和小模考改成週末選做；
+//   第 7–8 週週二長跑 25 → 32 分鐘、第 9–11 週週三長跑 35 分鐘，把週日的長跑移到平日
 window.COACH_PLAN = {
-  version: 7,
-  updated: '2026-12-10',
+  version: 8,
+  updated: '2026-12-11',
   start: '2026-12-04',          // 第 1 週從這天開始（每週 7 天）
   examDate: '2027-02-27',       // 預計考試日（可在 ⚙️ 設定改）
   target: 750,
   baseline: '2026-12-04 模擬考第 1 回：聽力 52/100（約 265 分）；閱讀做到第 139 題。新版粗估約 490（聽 275・讀 215）',
-  summary: '從目前約 490 分到 750 分要進步約 260 分。平日每天 30 分鐘、12 週大約 45 小時，照一般進步速度比較可能到 600–650；想衝 750，週末的「選做」項目盡量做。每次練完按「學習回報」貼給 Claude，課程會依成果調整。',
+  summary: '從目前約 490 分到 750 分要進步約 260 分。平日每天 30 分鐘、12 週大約 45 小時，照一般進步速度比較可能到 600–650；週末只排約 15 分鐘，每週約 3 小時；想衝 750，週末有空就把「選做」做掉。每次練完按「學習回報」貼給 Claude，課程會依成果調整。',
 
   // 課程：from/to 是第幾週；days 依星期幾（0=週日 … 6=週六）
   weeks: [
@@ -87,15 +89,13 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-listening', min: 15, why: '每週看一次聽力趨勢' },
-          { mode: 'monster', min: 5 },
-          { mode: 'p7pace', n: 8, min: 8, optional: true },
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'mini-listening', min: 15, optional: true, why: '有空再做：看聽力趨勢' },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 12 },
           { mode: 'monster', min: 6 },
-          { mode: 'mini-reading', min: 20, optional: true },
+          { mode: 'listenrun', min: 12, optional: true },
         ],
       },
     },
@@ -149,14 +149,13 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-reading', min: 20, why: '練閱讀時間分配' },
-          { mode: 'mini-listening', min: 15, optional: true },
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'mini-reading', min: 20, optional: true, why: '有空再做：練閱讀時間分配' },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 15 },
           { mode: 'monster', min: 6 },
-          { mode: 'p7pace', n: 10, min: 10, optional: true },
+          { mode: 'listenrun', min: 15, optional: true },
         ],
       },
     },
@@ -209,15 +208,14 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-listening', min: 15 },
-          { mode: 'mini-reading', min: 20 },
-          { mode: 'monster', min: 5, optional: true },
+          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'mini-listening', min: 15, optional: true },
+          { mode: 'mini-reading', min: 20, optional: true },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 25 },
           { mode: 'monster', min: 6 },
-          { mode: 'p7pace', n: 12, min: 12, optional: true },
+          { mode: 'listenrun', min: 25, optional: true },
         ],
       },
     },
@@ -248,7 +246,7 @@ window.COACH_PLAN = {
         ],
         2: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 25 },
+          { mode: 'listenrun', min: 32, why: '接近整份聽力的 70%（從週日移到平日）' },
         ],
         3: [
           { mode: 'vocab', min: 8 },
@@ -271,14 +269,14 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-listening', min: 15 },
-          { mode: 'mini-reading', min: 20 },
-          { mode: 'monster', min: 5, optional: true },
+          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'mini-listening', min: 15, optional: true },
+          { mode: 'mini-reading', min: 20, optional: true },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 32, why: '接近整份聽力的 70%' },
           { mode: 'monster', min: 6 },
+          { mode: 'listenrun', min: 32, optional: true },
         ],
       },
     },
@@ -314,8 +312,7 @@ window.COACH_PLAN = {
         ],
         3: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 25 },
-          { mode: 'monster', min: 5 },
+          { mode: 'listenrun', min: 35, why: '每週一天長跑日：接近整份聽力 45 分鐘（從週日移到平日）' },
         ],
         4: [
           { mode: 'vocab', min: 8 },
@@ -330,13 +327,14 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-listening', min: 15 },
-          { mode: 'mini-reading', min: 20 },
+          { mode: 'p5speed', n: 10, min: 4 },
+          { mode: 'mini-listening', min: 15, optional: true },
+          { mode: 'mini-reading', min: 20, optional: true },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'listenrun', min: 40, why: '整份聽力 45 分鐘的長度' },
-          { mode: 'monster', min: 8, optional: true },
+          { mode: 'monster', min: 6 },
+          { mode: 'listenrun', min: 40, optional: true, why: '整份聽力 45 分鐘的長度' },
         ],
       },
     },
@@ -386,12 +384,13 @@ window.COACH_PLAN = {
         ],
         6: [
           { mode: 'vocab', min: 8 },
-          { mode: 'mini-listening', min: 15 },
-          { mode: 'mini-reading', min: 20 },
+          { mode: 'gist', n: 10, min: 3 },
+          { mode: 'mini-listening', min: 15, optional: true },
+          { mode: 'mini-reading', min: 20, optional: true },
         ],
         0: [
           { mode: 'vocab', min: 8 },
-          { mode: 'monster', min: 8 },
+          { mode: 'monster', min: 6 },
         ],
       },
     },
