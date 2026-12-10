@@ -1511,10 +1511,11 @@
     return out;
   }
   function dropAt(curve) {
-    const base = curve.slice(0, 2).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
+    // 基準：短回合（≤3 段）用第 1 段，長回合用前 2 段
+    const base = curve.slice(0, curve.length <= 3 ? 1 : 2).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
     if (base[1] < 4) return null;
     const b = base[0] / base[1];
-    for (let i = 2; i < curve.length; i++) if (curve[i][1] >= 3 && curve[i][0] / curve[i][1] <= b - 0.2) return i * ATT_MIN;
+    for (let i = curve.length <= 3 ? 1 : 2; i < curve.length; i++) if (curve[i][1] >= 3 && curve[i][0] / curve[i][1] <= b - 0.2) return i * ATT_MIN;
     return null;
   }
   function curveHtml(curve, title = '🧠 專注力曲線（每 5 分鐘）') {
@@ -1840,11 +1841,14 @@
     },
     scenes: { start() { renderScenes(); } },
     monster: {
-      start() {
-        const ids = shuffle(Object.keys(S.mistakes));
+      start(opt = {}) {
+        // 先出到期的（最早到期優先），再出還沒到期的
+        const t = today(), dueOf = (id) => S.mistakes[id].due || '';
+        const ids = shuffle(Object.keys(S.mistakes)).sort((x, y) => (dueOf(x) <= t) !== (dueOf(y) <= t) ? (dueOf(x) <= t ? -1 : 1) : dueOf(x).localeCompare(dueOf(y)));
+        const n = opt.n || 10;
         const qs = [];
         for (const id of ids) {
-          if (qs.length >= 10) break;
+          if (qs.length >= n) break;
           const q = questionFromId(id);
           if (q) qs.push(q); else delete S.mistakes[id];
         }
