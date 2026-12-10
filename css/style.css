@@ -790,3 +790,5 @@ body:has(.auth) .topbar { display: none; }
 .coach-focus b { color: var(--fire); }
 .opt.locked { opacity: .45; pointer-events: none; }
 .lock-tip { font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
+.btn-audio.pulse { animation: audioPulse 1s ease-in-out infinite; box-shadow: 0 0 0 0 rgba(124, 92, 255, .6); }
+@keyframes audioPulse { 50% { box-shadow: 0 0 0 10px rgba(124, 92, 255, 0); transform: scale(1.05); } }

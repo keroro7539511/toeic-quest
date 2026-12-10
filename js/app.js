@@ -322,15 +322,32 @@
       while (left > 0 && tok === this.token) { await sleep(Math.min(100, left)); if (!this.paused) left -= 100; }
     },
     audio: null,
+    // 同一個 <audio> 重複使用：第一次點擊時先「解鎖」，之後自動播放才不會被瀏覽器（特別是手機 Safari）擋掉
+    el: null, unlocked: false, blocked: false,
+    player() { return this.el || (this.el = new Audio()); },
+    unlock() {
+      if (this.unlocked) return;
+      this.unlocked = true;
+      const a = this.player(), first = Object.values(window.AUDIO_FILES || {})[0];
+      if (first && !a.src) {
+        a.muted = true; a.src = first;
+        a.play().then(() => { if (!this.audio) a.pause(); a.muted = false; }).catch(() => { a.muted = false; this.unlocked = false; });
+      }
+      if (this.supported()) try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+    },
     playFile(src) {
       return new Promise((resolve) => {
-        const a = new Audio(src);
+        const a = this.player();
         this.audio = a;
-        a.preservesPitch = true;
-        a.playbackRate = this.rate();
         a.onended = () => resolve(true);
         a.onerror = () => resolve(false);
-        a.play().catch(() => resolve(false));
+        a.muted = false;
+        a.src = src;
+        a.preservesPitch = true;
+        a.playbackRate = this.rate();
+        a.play().then(() => { this.blocked = false; }).catch((e) => {
+          if (e && e.name === 'NotAllowedError') { this.blocked = true; resolve('blocked'); } else resolve(false);
+        });
       });
     },
     // items: [{ text, role: 'M'|'W' } | { pause: ms }]；fileKey 對應 AUDIO_FILES 的 key
@@ -343,7 +360,13 @@
         const ok = await this.playFile(src);
         if (tok !== this.token) return false;
         this.setState('idle');
-        if (ok) return true;
+        if (ok === 'blocked') {   // 瀏覽器擋自動播放：改成提示按播放鍵，不改用機器人聲音（通常也一樣會被擋）
+          this.audio = null;
+          toast('🔇 瀏覽器擋住了自動播放，請按「🔊 播放」');
+          const b = $('#play'); if (b) b.classList.add('pulse');
+          return false;
+        }
+        if (ok === true) return true;
       }
       if (!this.supported()) { toast('這個瀏覽器不支援語音，建議用 Chrome 或 Safari'); return false; }
       await sleep(80);
@@ -363,7 +386,7 @@
     say(text) { this.play([{ text, role: 'W' }], 't:' + text); },
     stop() {
       this.token++;
-      if (this.audio) { this.audio.pause(); this.audio = null; }
+      if (this.audio) { this.audio.onended = this.audio.onerror = null; this.audio.pause(); this.audio = null; }
       this.paused = false;
       if (this.supported()) speechSynthesis.cancel();
       this.setState('idle');
@@ -2181,5 +2204,6 @@
   })();
 
   // 有設定雲端（js/cloud-config.js）時先登入；沒設定或載入失敗就照舊用本機進度
+  ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, () => Speech.unlock(), { capture: true, passive: true }));
   document.addEventListener('DOMContentLoaded', () => (window.Cloud ? window.Cloud.boot() : renderHome()));
 })();
