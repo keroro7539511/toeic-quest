@@ -48,8 +48,11 @@
   // 切到背景或關分頁前，把還沒上傳的進度送出去
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); else if (document.visibilityState === 'visible') pull(); });
   // 回到這個分頁時：雲端有比較新的進度（例如剛在手機上練過）就拿回來，避免舊畫面把新進度蓋掉
+  let lastPull = 0;
+  window.addEventListener('focus', () => pull());
   async function pull() {
-    if (!user || !ready) return;
+    if (!user || !ready || Date.now() - lastPull < 5000) return;
+    lastPull = Date.now();
     const { data: row, error } = await sb.from('progress').select('data').eq('user_id', user.id).maybeSingle();
     const cloud = !error && row && row.data;
     if (!cloud || (cloud.savedAt || 0) <= (T.S.savedAt || 0)) return;

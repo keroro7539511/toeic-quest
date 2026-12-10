@@ -479,6 +479,15 @@
     else if (src.vocabDay && (!dst.vocabDay || (src.vocabDay.date || '') > (dst.vocabDay.date || ''))) dst.vocabDay = { ...src.vocabDay };
     dst.vocabQueue = { ...(src.vocabQueue || {}), ...(dst.vocabQueue || {}) };
     for (const id of Object.keys(dst.vocabQueue)) if (a[id]) delete dst.vocabQueue[id];
+    // 練習紀錄和模擬考成績：兩邊合併（學習回報才不會漏掉另一台裝置的練習）
+    const union = (x = [], y = [], key) => {
+      const seen = new Set(x.map(key)), out = [...x];
+      for (const e of y) if (!seen.has(key(e))) { seen.add(key(e)); out.push(e); }
+      return out;
+    };
+    dst.log = union(dst.log, src.log, (e) => `${e.ts}|${e.mode}`).sort((p, q) => (p.ts || 0) - (q.ts || 0)).slice(-500);
+    dst.exams = union(dst.exams, src.exams, (e) => (e.ts ? 'ts' + e.ts : JSON.stringify([e.testId, e.date, e.total, e.l, e.r])))
+      .sort((p, q) => (p.ts || 0) - (q.ts || 0));
     return dst;
   }
 
