@@ -46,7 +46,16 @@
     if (a.error || b.error) console.warn('[cloud] 同步失敗', a.error || b.error);
   }
   // 切到背景或關分頁前，把還沒上傳的進度送出去
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); else if (document.visibilityState === 'visible') pull(); });
+  // 回到這個分頁時：雲端有比較新的進度（例如剛在手機上練過）就拿回來，避免舊畫面把新進度蓋掉
+  async function pull() {
+    if (!user || !ready) return;
+    const { data: row, error } = await sb.from('progress').select('data').eq('user_id', user.id).maybeSingle();
+    const cloud = !error && row && row.data;
+    if (!cloud || (cloud.savedAt || 0) <= (T.S.savedAt || 0)) return;
+    if (T.inSession()) { T.mergeVocab(T.S, cloud); return; }
+    T.replaceState(cloud, T.S); T.renderHome();
+  }
 
   // 登入後決定用哪一份進度
   async function afterLogin(u) {
@@ -56,9 +65,12 @@
     if (error) { T.toast('⚠️ 讀取雲端進度失敗，先用這台裝置的進度'); ready = true; return T.renderHome(); }
     const local = T.S, owner = getOwner(), cloud = row && row.data;
     const localUsed = (local.xp || 0) > 0;
-    const use = (data) => { T.replaceState(data); setOwner(u.id); ready = true; push(); T.renderHome(); loadTodayResult().then(() => { if ($('#dailyCard')) T.renderHome(); }); };
+    const use = (data, other) => { T.replaceState(data, other); setOwner(u.id); ready = true; push(); T.renderHome(); loadTodayResult().then(() => { if ($('#dailyCard')) T.renderHome(); }); };
     if (!cloud) return use(owner && owner !== u.id ? T.defaultState() : local);       // 第一次登入：沿用這台裝置的進度
-    if (owner === u.id) return use((local.savedAt || 0) > (cloud.savedAt || 0) ? local : cloud);  // 同一人：用比較新的
+    if (owner === u.id) {   // 同一人：用比較新的，單字進度兩份合併
+      const newer = (local.savedAt || 0) > (cloud.savedAt || 0);
+      return use(newer ? local : cloud, newer ? cloud : local);
+    }
     if (owner || !localUsed) { try { localStorage.removeItem(EXAM_KEY); } catch (e) { /* */ } return use(cloud); }
     // 這台裝置有「還沒登入時」的進度，雲端也有 → 讓使用者選
     T.showModal(`<h2>☁️ 要用哪一份進度？</h2>

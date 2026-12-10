@@ -457,7 +457,29 @@
     const s = S.srs[w.id] || { box: 0 };
     s.box = correct ? Math.min(s.box + 1, INTERVALS.length - 1) : 0;
     s.due = addDays(today(), INTERVALS[s.box]);
+    s.at = Date.now();
     S.srs[w.id] = s;
+  }
+  // 看完學習卡就算「學過」：中途離開也不會隔天又當成新字出現（變成今天到期的複習）
+  function markLearned(w) {
+    if (!w || S.srs[w.id]) return;
+    vocabDay().newCount++;
+    S.srs[w.id] = { box: 0, due: today(), at: Date.now() };
+    save();
+  }
+  // 兩台裝置／兩個分頁的單字進度合併：同一個字留最後更新的那份，避免舊進度把學過的字蓋掉
+  function mergeVocab(dst, src) {
+    if (!dst || !src) return dst;
+    const a = (dst.srs = dst.srs || {}), b = src.srs || {};
+    for (const [id, y] of Object.entries(b)) {
+      const x = a[id];
+      if (!x || (y.at || 0) > (x.at || 0) || (!x.at && !y.at && (y.box > x.box || (y.box === x.box && (y.due || '') > (x.due || ''))))) a[id] = { ...y };
+    }
+    if (src.vocabDay && dst.vocabDay && src.vocabDay.date === dst.vocabDay.date) dst.vocabDay.newCount = Math.max(dst.vocabDay.newCount || 0, src.vocabDay.newCount || 0);
+    else if (src.vocabDay && (!dst.vocabDay || (src.vocabDay.date || '') > (dst.vocabDay.date || ''))) dst.vocabDay = { ...src.vocabDay };
+    dst.vocabQueue = { ...(src.vocabQueue || {}), ...(dst.vocabQueue || {}) };
+    for (const id of Object.keys(dst.vocabQueue)) if (a[id]) delete dst.vocabQueue[id];
+    return dst;
   }
 
   // 中文意思拆成一個個義項（去掉括號註解），用來排除「意思重疊」的錯誤選項
@@ -527,7 +549,7 @@
     const q = S.vocabQueue[w.id];
     const re = new RegExp(`\\b(${escRe(w.w)})\\b`, 'i');
     return {
-      id: 'learn:' + w.id, section: 'vocab', kind: 'learn', tag: '📗 新單字' + (q ? `・來自你答錯的 ${esc(q.from)} 題目` : ''),
+      id: 'learn:' + w.id, section: 'vocab', kind: 'learn', word: w, tag: '📗 新單字' + (q ? `・來自你答錯的 ${esc(q.from)} 題目` : ''),
       prompt: `<div class="learn"><div><span class="big">${esc(w.w)}</span><span class="pos">${esc(w.pos)}</span> ${sayBtn(w.w)}</div>
         <div class="learn-zh">${esc(w.zh)}</div>
         <div class="ex">${esc(w.ex).replace(re, '<b>$1</b>')} ${sayBtn(w.ex)}</div>${familyHtml(w)}</div>`,
@@ -1137,7 +1159,7 @@
         $('#toggleZh').textContent = off ? '顯示中文註解' : '隱藏中文註解';
       };
     } else if (q.kind === 'learn') {
-      $('#learnNext').onclick = () => { Speech.stop(); s.i++; renderQuestion(); window.scrollTo(0, 0); };
+      $('#learnNext').onclick = () => { Speech.stop(); markLearned(q.word); s.i++; renderQuestion(); window.scrollTo(0, 0); };
       setTimeout(() => $('#learnNext') && $('#learnNext').focus({ preventScroll: true }), 50);
     } else if (q.kind === 'choice') {
       document.querySelectorAll('.opt').forEach((b) => { b.onclick = () => answer(+b.dataset.i); });
@@ -2185,10 +2207,18 @@
     MODES, markTask, rollTasks, describeItem, dueMistakeCount, dueWords: () => dueWords(), estimate, addDays,
     queueWords, curveOf, dropAt, curveHtml, curveText,
     vocabStatus: () => ({ newCount: vocabDay().newCount, quota: newQuota(), due: dueWords().length, done: vocabDoneToday(), left: newWords().length }),
-    replaceState(data) { S = tidy(merge(defaultState(), data || {})); save(); },
+    replaceState(data, other) { S = tidy(merge(defaultState(), data || {})); if (other) mergeVocab(S, other); save(); },
+    mergeVocab, inSession: () => !!session,
   };
 
   Speech.init();
+  // 另一個分頁存檔了：沒在練習就直接換成那份（不存檔，避免兩個分頁互相觸發），練習中只合併單字進度
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORE_KEY || !e.newValue) return;
+    let d; try { d = JSON.parse(e.newValue); } catch (err) { return; }
+    if (session) { mergeVocab(S, d); return; }
+    const old = S; S = tidy(merge(defaultState(), d)); mergeVocab(S, old);
+  });
   // 等 exam.js 載入後再畫首頁
   // GitHub Pages 會讓瀏覽器快取 index.html 10 分鐘：打開時在背景抓最新的 index.html，
   // 版本號（style.css?v=）不同就自動重新整理一次，朋友不用手動強制重新整理
