@@ -37,6 +37,9 @@
   const SCENES = window.SCENES || [];
   const SCENE_BY_ID = Object.fromEntries(SCENES.map((x) => [x.id, x]));
   const TRANS = window.TRANS || {};
+  // 句子中文翻譯（data/trans/zh_*.js）：key 是英文原句；P5 用含 ______ 的題目當 key，翻譯是填入答案後的整句
+  const zhOf = (t) => (window.ZH || {})[t] || '';
+  const zhDiv = (t) => { const z = zhOf(t); return z ? `<div class="zh">${esc(z)}</div>` : ''; };
 
   // ───────────────────────── 存檔 ─────────────────────────
   const STORE_KEY = 'toeicQuest.v1';
@@ -550,7 +553,7 @@
     const re = new RegExp(`\\b(${escRe(w.w)})\\b`, 'i');
     const ex = esc(w.ex).replace(re, '<b>$1</b>');
     return `<div><b>${esc(w.w)}</b> ${sayBtn(w.w)} <i>${esc(w.pos)}</i> ${esc(w.zh)}</div>
-            <div class="ex">${ex} ${sayBtn(w.ex)}</div>${familyHtml(w)}`;
+            <div class="ex">${ex} ${sayBtn(w.ex)}${zhDiv(w.ex)}</div>${familyHtml(w)}`;
   }
 
   // 新字的學習卡：先看、先聽，再考（不計分）
@@ -561,7 +564,7 @@
       id: 'learn:' + w.id, section: 'vocab', kind: 'learn', word: w, tag: '📗 新單字' + (q ? `・來自你答錯的 ${esc(q.from)} 題目` : ''),
       prompt: `<div class="learn"><div><span class="big">${esc(w.w)}</span><span class="pos">${esc(w.pos)}</span> ${sayBtn(w.w)}</div>
         <div class="learn-zh">${esc(w.zh)}</div>
-        <div class="ex">${esc(w.ex).replace(re, '<b>$1</b>')} ${sayBtn(w.ex)}</div>${familyHtml(w)}</div>`,
+        <div class="ex">${esc(w.ex).replace(re, '<b>$1</b>')} ${sayBtn(w.ex)}${zhDiv(w.ex)}</div>${familyHtml(w)}</div>`,
       audio: [{ text: w.w, role: 'W' }], audioKey: 'learn:' + w.id, audioFile: 't:' + w.w,
       followAudio: [[{ text: w.ex, role: 'W' }], 't:' + w.ex],
     };
@@ -650,7 +653,7 @@
     return {
       id: x.id, section: 'part5', kind: 'choice', tag: 'Part 5・句子填空',
       prompt: sentence, ...shuffledOptions(x),
-      explain: `<div>${filled} ${sayBtn(x.q.replace('______', x.o[x.a]))}</div><div class="ex">💡 ${esc(x.e)}</div>`,
+      explain: `<div>${filled} ${sayBtn(x.q.replace('______', x.o[x.a]))}${zhDiv(x.q)}</div><div class="ex">💡 ${esc(x.e)}</div>`,
     };
   }
 
@@ -659,13 +662,13 @@
     const audio = [{ text: x.q, role: r1 }, { pause: 900 }];
     x.o.forEach((o, i) => { audio.push({ text: LETTERS[i], role: r2 }, { pause: 250 }, { text: o, role: r2 }, { pause: 700 }); });
     const traps = x.o.map((o, i) => (i === x.a ? null : trapOf(x.q, o)));
-    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}${traps[i] ? ` <span class="trap-tag">🪤 ${TRAP_NAME[traps[i].kind]}</span>` : ''}</li>`).join('');
+    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}${traps[i] ? ` <span class="trap-tag">🪤 ${TRAP_NAME[traps[i].kind]}</span>` : ''}${zhDiv(o)}</li>`).join('');
     return {
       id: x.id, section: 'part2', kind: 'choice', tag: 'Part 2・應答問題', hideText: true, hintable: true, traps,
       prompt: '🎧 聽問句，選出最適當的回應',
       hintHtml: `<b>${esc(x.q)}</b>`,
       options: x.o, answer: x.a, audio, audioKey: x.id, audioFile: x.id,
-      explain: `<ul class="transcript"><li><b>Q：${esc(x.q)}</b></li>${lines}</ul><div class="ex">💡 ${esc(x.e)}</div>`,
+      explain: `<ul class="transcript"><li><b>Q：${esc(x.q)}</b>${zhDiv(x.q)}</li>${lines}</ul><div class="ex">💡 ${esc(x.e)}</div>`,
     };
   }
 
@@ -736,15 +739,17 @@
     return out + esc(text.slice(pos));
   }
   function transcriptHtml(kind, x, key) {
-    const terms = GLOSS[key], used = new Set();
+    const terms = GLOSS[key], used = new Set(), tr = TRANS[key];
+    const z = (t) => (t ? `<div class="zh">${esc(t)}</div>` : '');
     const body = kind === 'part3'
-      ? `<ul class="transcript">${x.lines.map(([r, t]) => `<li><b>${ROLE_ICON[r] || '🗣️'}</b> ${glossify(t, terms, used)} ${sayBtn(t)}</li>`).join('')}</ul>`
+      ? `<ul class="transcript">${x.lines.map(([r, t], i) => `<li><b>${ROLE_ICON[r] || '🗣️'}</b> ${glossify(t, terms, used)} ${sayBtn(t)}${z((tr && tr[i]) || zhOf(t))}</li>`).join('')}</ul>`
+      : tr ? `<div class="script">${tr.map(([en, zh]) => `<p>${glossify(en, terms, used)}${z(zh)}</p>`).join('')}</div>`
       : `<p class="script">${glossify(x.text, terms, used)}</p>`;
     return `<div class="tscript">${body}${used.size ? `<div class="gl-note">🔤 標註了 ${used.size} 個較難的單字片語</div>` : ''}</div>`;
   }
 
   function p1Q(x) {
-    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}</li>`).join('');
+    const lines = x.o.map((o, i) => `<li class="${i === x.a ? 'ans' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === x.a ? '✓' : ''}${zhDiv(o)}</li>`).join('');
     const audio = [];
     x.o.forEach((o, i) => audio.push({ text: LETTERS[i], role: 'W' }, { pause: 250 }, { text: o, role: 'W' }, { pause: 700 }));
     return {
@@ -885,7 +890,7 @@
       id: item.id, section: 'dict', kind: 'input', tag: '聽寫挑戰', placeholder: '聽到什麼就打什麼',
       prompt: '✍️ 聽句子，把整句英文打出來<div class="sub">標點和大小寫不計分，答對 85% 以上就過關</div>',
       audio: [{ text: item.text, role: pick(['M', 'W']) }], audioKey: item.id, audioFile: 't:' + item.text,
-      explain: `<div class="ex">${esc(item.text)} ${sayBtn(item.text)}</div>`,
+      explain: `<div class="ex">${esc(item.text)} ${sayBtn(item.text)}${zhDiv(item.text)}</div>`,
       check: (typed) => {
         const words = item.text.split(/\s+/);
         const exp = [], owner = [];
@@ -2207,7 +2212,7 @@
   // 給 js/exam.js（模擬考）使用
   window.TQ = {
     get S() { return S; }, save, Speech, Sfx, esc, toast, confetti, showModal, closeModal, renderHome,
-    renderGraphic, renderPassage, ROLE_ICON, LETTERS, transcriptHtml, multiline, checkBadges, levelInfo, showLevelUp, today,
+    renderGraphic, renderPassage, zhDiv, ROLE_ICON, LETTERS, transcriptHtml, multiline, checkBadges, levelInfo, showLevelUp, today,
     stopSession() { session = null; stopTimer(); },
     // 給 js/cloud.js（登入、雲端進度、排行榜）使用
     defaultState, weekId, currentStreak, totalCorrect, questionFromId, startSession, goHome,

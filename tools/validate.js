@@ -259,13 +259,32 @@ if (W.GIST) {
 }
 if (W.TRANS) {
   for (const [key, tr] of Object.entries(W.TRANS)) {
-    const m = key.match(/^p([34]):(\d+)$/);
-    const set = m && W['PART' + m[1]][+m[2]];
+    const mm = key.match(/^(?:(MOCK\d+):)?p([34]):(\d+)$/);
+    const m = mm && [null, mm[2], mm[3]];
+    const set = mm && (mm[1] ? (W[mm[1]] || {})['part' + mm[2]] || [] : W['PART' + mm[2]])[+mm[3]];
     if (!set) { err(`TRANS.${key}`, '找不到題組'); continue; }
     if (m[1] === '3' && (!Array.isArray(tr) || tr.length !== set.lines.length || !tr.every(isStr))) err(`TRANS.${key}`, '翻譯句數要跟對話句數一樣');
     if (m[1] === '4' && (!Array.isArray(tr) || tr.map((p) => p[0]).join(' ') !== set.text)) err(`TRANS.${key}`, '英文斷句接起來要跟原文完全相同');
   }
   summary.push(`逐句翻譯：${Object.keys(W.TRANS).length} 組`);
+}
+// 句子翻譯（data/trans/zh_*.js）：key 必須是題庫裡真的有的英文句子
+if (W.ZH) {
+  const known = new Set();
+  const add = (t) => t && known.add(t);
+  (W.VOCAB || []).forEach((v) => add(v[3]));
+  const banks = [['', { part1: W.PART1, part2: W.PART2, part5: W.PART5 }], ...Object.keys(W).filter((k) => /^MOCK\d+$/.test(k)).map((k) => [k, W[k]])];
+  for (const [, b] of banks) {
+    (b.part1 || []).forEach((x) => x.o.forEach(add));
+    (b.part2 || []).forEach((x) => { add(x.q); x.o.forEach(add); });
+    (b.part5 || []).forEach((x) => add(x.q));
+    (b.part3 || []).forEach((x) => (x.lines || []).forEach((l) => add(l[1])));
+  }
+  const bad = Object.keys(W.ZH).filter((k) => !known.has(k));
+  if (bad.length) bad.slice(0, 10).forEach((k) => err(`ZH["${k.slice(0, 50)}"]`, '找不到對應的英文句子'));
+  Object.entries(W.ZH).forEach(([k, v]) => { if (!isStr(v)) err(`ZH["${k.slice(0, 50)}"]`, '翻譯是空的'); });
+  const miss = [...known].filter((k) => !W.ZH[k]);
+  summary.push(`句子翻譯：${Object.keys(W.ZH).length} 句（還沒翻譯 ${miss.length} 句）`);
 }
 
 console.log(summary.join('\n'));

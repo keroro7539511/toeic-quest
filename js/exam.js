@@ -822,7 +822,7 @@
   function unitContent(u, testId) {
     const x = u.x;
     if (u.part === 1) return `<img class="photo" src="${esc(x.img)}" alt="">`;
-    if (u.part === 2) return `<p><b>Q：${esc(x.q)}</b></p>`;
+    if (u.part === 2) return `<p><b>Q：${esc(x.q)}</b>${T.zhDiv(x.q)}</p>`;
     if (u.part === 3) return `${T.renderGraphic(x.graphic)}<details><summary>📜 對話逐字稿</summary>${T.transcriptHtml('part3', x, u.gk)}</details>`;
     if (u.part === 4) return `${T.renderGraphic(x.graphic)}<details><summary>📜 逐字稿</summary>${T.transcriptHtml('part4', x, u.gk)}</details>`;
     if (u.part === 5) return '';
@@ -839,10 +839,10 @@
       const q = B.Q[n].q;
       const mine = entry.ans[n];
       const ok = mine === q.a;
-      const text = u.part === 5 ? esc(q.q).replace('______', '<span class="blank">______</span>') : u.part === 1 || u.part === 2 || u.part === 6 ? '' : T.multiline(q.q);
+      const text = u.part === 5 ? esc(q.q).replace('______', '<span class="blank">______</span>') + T.zhDiv(q.q) : u.part === 1 || u.part === 2 || u.part === 6 ? '' : T.multiline(q.q);
       return `<div class="rv ${ok ? 'ok' : 'ng'}">
         <div class="qline"><b>${n}.</b> ${ok ? '✅' : mine == null ? '⬜ 未作答' : '❌'} ${text}</div>
-        <ul class="rvopts">${orderOf(entry.perm, n, q.o.length).map((j, pos) => `<li class="${j === q.a ? 'ans' : j === mine ? 'mine' : ''}">(${L4[pos]}) ${T.multiline(q.o[j])} ${j === q.a ? '✓' : j === mine ? '← 你的答案' : ''}</li>`).join('')}</ul>
+        <ul class="rvopts">${orderOf(entry.perm, n, q.o.length).map((j, pos) => `<li class="${j === q.a ? 'ans' : j === mine ? 'mine' : ''}">(${L4[pos]}) ${T.multiline(q.o[j])} ${j === q.a ? '✓' : j === mine ? '← 你的答案' : ''}${u.part <= 2 ? T.zhDiv(q.o[j]) : ''}</li>`).join('')}</ul>
         <div class="ex">💡 ${esc(q.e)}</div></div>`;
     };
     app().innerHTML = `
