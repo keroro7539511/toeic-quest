@@ -792,3 +792,7 @@ body:has(.auth) .topbar { display: none; }
 .lock-tip { font-size: 13px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
 .btn-audio.pulse { animation: audioPulse 1s ease-in-out infinite; box-shadow: 0 0 0 0 rgba(124, 92, 255, .6); }
 @keyframes audioPulse { 50% { box-shadow: 0 0 0 10px rgba(124, 92, 255, 0); transform: scale(1.05); } }
+.pzh-box { margin-top: 10px; }
+.pzh-box .pzh { margin-top: 8px; padding: 10px 12px; border-left: 3px solid var(--muted); color: var(--text, inherit); }
+.pzh-box .pzh h4 { margin: 0 0 6px; }
+.pzh-box .pzh p { margin: 4px 0; line-height: 1.7; }

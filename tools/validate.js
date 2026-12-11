@@ -268,6 +268,26 @@ if (W.TRANS) {
   }
   summary.push(`逐句翻譯：${Object.keys(W.TRANS).length} 組`);
 }
+// Part 6/7 文章翻譯（data/trans/ptrans_*.js）：段落數、訊息數要跟原文一樣
+if (W.PTRANS) {
+  let n = 0;
+  for (const [key, tr] of Object.entries(W.PTRANS)) {
+    const mm = key.match(/^(?:(MOCK\d+):)?p([67]):(\d+)$/);
+    const set = mm && (mm[1] ? (W[mm[1]] || {})['part' + mm[2]] || [] : W['PART' + mm[2]])[+mm[3]];
+    if (!set) { err(`PTRANS.${key}`, '找不到題組'); continue; }
+    const ps = mm[2] === '6' ? [set.passage] : set.passages;
+    if (!Array.isArray(tr) || tr.length !== ps.length) { err(`PTRANS.${key}`, `應有 ${ps.length} 篇`); continue; }
+    ps.forEach((p, i) => {
+      const t = tr[i] || {};
+      const paras = p.body ? p.body.split(/\n{2,}/).length : 0;
+      if ((t.body || []).length !== paras) err(`PTRANS.${key}[${i}]`, `body 應有 ${paras} 段，現在 ${(t.body || []).length}`);
+      if ((t.msgs || []).length !== (p.messages || []).length) err(`PTRANS.${key}[${i}]`, `msgs 應有 ${(p.messages || []).length} 則`);
+      [...(t.body || []), ...(t.msgs || [])].forEach((x) => { if (!isStr(x)) err(`PTRANS.${key}[${i}]`, '有空白翻譯'); });
+    });
+    n++;
+  }
+  summary.push(`文章翻譯：${n} 組`);
+}
 // 句子翻譯（data/trans/zh_*.js）：key 必須是題庫裡真的有的英文句子
 if (W.ZH) {
   const known = new Set();

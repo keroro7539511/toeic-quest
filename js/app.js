@@ -713,6 +713,13 @@
     tour: '導覽', meeting: '會議摘錄', talk: '談話', introduction: '介紹致詞', instructions: '操作說明',
   };
   const multiline = (str) => esc(str).replace(/\n/g, '<br>');
+  // Part 6/7 文章中文翻譯（data/trans/ptrans_*.js）：每篇 { title, body: [每段], msgs: [每則訊息] }
+  function passageZh(key) {
+    const tr = (window.PTRANS || {})[key];
+    if (!tr) return '';
+    const html = tr.map((p) => `<div class="pzh">${p.title ? `<h4>${esc(p.title)}</h4>` : ''}${(p.msgs || []).map((m) => `<p>💬 ${esc(m)}</p>`).join('')}${(p.body || []).map((x) => `<p>${multiline(x)}</p>`).join('')}</div>`).join('');
+    return `<details class="pzh-box"><summary>🀄 文章中文翻譯</summary>${html}</details>`;
+  }
   // 句子插入題的 [1]-[4] 選項要保持順序
   const optionsFor = (x) => (/^\[\d\]$/.test(x.o[0]) ? { options: x.o, answer: x.a } : shuffledOptions(x));
 
@@ -841,7 +848,8 @@
       tag: `Part 6・短文填空（第 ${qi + 1}/4 格${x.type === 'insert' ? '・句子插入' : ''}）`,
       prompt: `<div class="passage-box">${renderPassage(set.passage, gap)}</div><div class="qtext"><b>空格 ( ? ) 該填入哪一個？</b></div>`,
       ...optionsFor(x),
-      explain: `<div class="ex">💡 ${esc(x.e)}</div>`,
+      // 文章翻譯會透露同組其他題的答案，只在最後一題顯示
+      explain: `<div class="ex">💡 ${esc(x.e)}</div>${qi === set.qs.length - 1 ? passageZh(set.id) : ''}`,
     };
   }
 
@@ -853,7 +861,8 @@
       tag: `Part 7・${n === 1 ? '單篇' : n === 2 ? '雙篇' : '三篇'}閱讀（第 ${qi + 1}/${set.qs.length} 題）`,
       prompt: `<div class="passage-box">${set.passages.map((p) => renderPassage(p)).join('')}</div><div class="qtext"><b>${multiline(x.q)}</b></div>`,
       ...optionsFor(x),
-      explain: `<div class="ex">💡 ${esc(x.e)}</div>`,
+      // 文章翻譯會透露同組其他題的答案，只在最後一題顯示
+      explain: `<div class="ex">💡 ${esc(x.e)}</div>${qi === set.qs.length - 1 ? passageZh(set.id) : ''}`,
     };
   }
 
@@ -2212,7 +2221,7 @@
   // 給 js/exam.js（模擬考）使用
   window.TQ = {
     get S() { return S; }, save, Speech, Sfx, esc, toast, confetti, showModal, closeModal, renderHome,
-    renderGraphic, renderPassage, zhDiv, ROLE_ICON, LETTERS, transcriptHtml, multiline, checkBadges, levelInfo, showLevelUp, today,
+    renderGraphic, renderPassage, zhDiv, passageZh, ROLE_ICON, LETTERS, transcriptHtml, multiline, checkBadges, levelInfo, showLevelUp, today,
     stopSession() { session = null; stopTimer(); },
     // 給 js/cloud.js（登入、雲端進度、排行榜）使用
     defaultState, weekId, currentStreak, totalCorrect, questionFromId, startSession, goHome,

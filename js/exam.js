@@ -826,8 +826,8 @@
     if (u.part === 3) return `${T.renderGraphic(x.graphic)}<details><summary>📜 對話逐字稿</summary>${T.transcriptHtml('part3', x, u.gk)}</details>`;
     if (u.part === 4) return `${T.renderGraphic(x.graphic)}<details><summary>📜 逐字稿</summary>${T.transcriptHtml('part4', x, u.gk)}</details>`;
     if (u.part === 5) return '';
-    if (u.part === 6) return `<details><summary>📄 文章</summary>${T.renderPassage(x.passage, (k) => `<span class="gap ex-gap">${u.nums[k - 1]}</span>`)}</details>`;
-    return `<details><summary>📄 文章（${x.passages.length} 篇）</summary>${x.passages.map((p) => T.renderPassage(p)).join('')}</details>`;
+    if (u.part === 6) return `<details><summary>📄 文章</summary>${T.renderPassage(x.passage, (k) => `<span class="gap ex-gap">${u.nums[k - 1]}</span>`)}</details>${T.passageZh(u.gk)}`;
+    return `<details><summary>📄 文章（${x.passages.length} 篇）</summary>${x.passages.map((p) => T.renderPassage(p)).join('')}</details>${T.passageZh(u.gk)}`;
   }
 
   function review(entry, filter) {
