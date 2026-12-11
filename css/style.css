@@ -796,3 +796,10 @@ body:has(.auth) .topbar { display: none; }
 .pzh-box .pzh { margin-top: 8px; padding: 10px 12px; border-left: 3px solid var(--muted); color: var(--text, inherit); }
 .pzh-box .pzh h4 { margin: 0 0 6px; }
 .pzh-box .pzh p { margin: 4px 0; line-height: 1.7; }
+.xrv { text-align: left; margin: 14px 0; }
+.xrv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.xrv-set { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.xrv-set.bad { border-color: var(--ng); }
+.xrv-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; }
+.xrv-btns { display: flex; gap: 6px; }
+.xrv-btns button { padding: 4px 10px; font-size: 13px; }

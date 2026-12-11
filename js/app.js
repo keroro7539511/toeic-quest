@@ -1624,6 +1624,42 @@
     save();
   }
 
+  // ── 考試模式（耐力訓練／聽力長跑）結束後的逐組檢討：我的答案 vs 正解、詳解、逐字稿（含中文）、重聽 ──
+  function examReviewHtml(s, onlyWrong) {
+    const sets = s.questions.map((g, gi) => ({ g, gi, res: s.results.filter((r) => r.gi === gi) }))
+      .filter((x) => x.g.kind === 'group' && x.res.length);
+    const shown = sets.filter((x) => !onlyWrong || x.res.some((r) => !r.correct));
+    if (!shown.length) return '<p>🎉 這回合沒有錯題！</p>';
+    return shown.map(({ g, gi, res }) => {
+      const ok = res.filter((r) => r.correct).length, bad = ok < res.length;
+      const subs = g.subs.map((sub) => {
+        const r = res.find((x) => x.q === sub) || {};
+        const mark = r.correct ? '✅' : r.chosen == null ? '⬜ 沒作答' : '❌';
+        return `<div class="rv ${r.correct ? 'ok' : 'ng'}"><div class="qline">${mark} <b>${sub.qText}</b></div>
+          <ul class="rvopts">${sub.options.map((o, i) => `<li class="${i === sub.answer ? 'ans' : o === r.chosen ? 'mine' : ''}">(${LETTERS[i]}) ${esc(o)} ${i === sub.answer ? '✓ 正解' : o === r.chosen ? '← 你選的' : ''}</li>`).join('')}</ul>${sub.note}</div>`;
+      }).join('');
+      return `<div class="xrv-set ${bad ? 'bad' : ''}">
+        <div class="xrv-hd"><span><b>第 ${gi + 1} 組</b>・${g.section === 'part3' ? 'Part 3 對話' : 'Part 4 獨白'}・答對 ${ok}/${res.length}</span>
+          <span class="xrv-btns"><button class="btn-audio" data-xplay="${gi}">🔊 重聽</button><button class="btn-ghost" data-xredo="${gi}">🔍 逐句精聽</button></span></div>
+        ${renderGraphic(g.set && g.set.graphic)}${subs}
+        <details ${bad ? 'open' : ''}><summary>📜 逐字稿（含中文）</summary>${g.subs[0].transcript || ''}</details></div>`;
+    }).join('');
+  }
+  function bindExamReview(s) {
+    const box = $('#xrv'); if (!box) return;
+    const draw = (onlyWrong) => {
+      box.innerHTML = examReviewHtml(s, onlyWrong);
+      document.querySelectorAll('[data-xf]').forEach((b) => b.classList.toggle('on', (b.dataset.xf === 'wrong') === onlyWrong));
+      box.querySelectorAll('[data-xplay]').forEach((b) => { b.onclick = () => { const g = s.questions[+b.dataset.xplay]; Speech.play(g.audio, g.audioFile); }; });
+      box.querySelectorAll('[data-xredo]').forEach((b) => { b.onclick = () => {
+        const g = s.questions[+b.dataset.xredo]; Speech.stop();
+        startSession({ modeKey: 'redo', questions: [g.remake()], banner: '🔍 <b>逐句精聽重做</b>：可以重播、一句一句聽，找出答案在哪一句。不計分。' });
+      }; });
+    };
+    document.querySelectorAll('[data-xf]').forEach((b) => { b.onclick = () => draw(b.dataset.xf === 'wrong'); });
+    draw(s.results.some((r) => !r.correct));
+  }
+
   function finish() {
     Speech.stop(); stopTimer();
     const s = session;
@@ -1677,7 +1713,8 @@
           <div><b class="xp">+${s.xpGained}</b><span>獲得 XP</span></div>
           <div><b>🔥${s.maxCombo}</b><span>最高連擊</span></div>
         </div>
-        ${wrong.length ? `<details class="review"><summary>📝 本回合錯題（${wrong.length}）— 已變成錯題怪物</summary><ul>${wrong.map((r) => `<li>${r.q.explain}</li>`).join('')}</ul></details>` : ''}
+        ${s.exam ? `<div class="xrv"><div class="xrv-top"><b>📝 逐組檢討</b><span class="tabs"><button class="tab" data-xf="wrong">只看錯的</button><button class="tab" data-xf="all">全部</button></span></div><div id="xrv"></div></div>`
+          : wrong.length ? `<details class="review"><summary>📝 本回合錯題（${wrong.length}）— 已變成錯題怪物</summary><ul>${wrong.map((r) => `<li>${r.q.explain}</li>`).join('')}</ul></details>` : ''}
         <button class="btn-primary" id="again">再來一回合</button>
         <button class="btn-secondary" id="home">回首頁</button>
         ${s.exam && wrong.some((r) => r.q.seenId) ? '<button class="btn-secondary" id="redoWrong">🔍 錯的組用逐句精聽重做（建議）</button>' : ''}
@@ -1690,7 +1727,8 @@
       startSession({ modeKey: 'redo', questions: qs, banner: '🔍 <b>錯的組重做</b>：可以重播、用「逐句精聽」找出答案在哪一句、看逐字稿。這輪不計分。' });
     };
     if ($('#report')) $('#report').onclick = () => window.Coach.report();
-    $('#home').onclick = renderHome;
+    $('#home').onclick = () => { Speech.stop(); renderHome(); };
+    if (s.exam) bindExamReview(s);
   }
 
   function showLevelUp(level) {
