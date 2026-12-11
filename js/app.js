@@ -2291,16 +2291,22 @@
   // 等 exam.js 載入後再畫首頁
   // GitHub Pages 會讓瀏覽器快取 index.html 10 分鐘：打開時在背景抓最新的 index.html，
   // 版本號（style.css?v=）不同就自動重新整理一次，朋友不用手動強制重新整理
-  (function checkNewVersion() {
+  // 有新版就重新載入：用帶版本號的網址，避免 reload 又拿到快取的舊 index.html；
+  // 開啟時檢查一次，之後每次切回這個分頁（沒在練習時、最多每分鐘一次）再檢查
+  let lastVerCheck = 0;
+  function checkNewVersion() {
     const cur = (document.querySelector('link[href*="style.css"]')?.getAttribute('href').match(/v=(\d+)/) || [])[1];
-    if (!cur || location.protocol === 'file:') return;
+    if (!cur || location.protocol === 'file:' || Date.now() - lastVerCheck < 60000) return;
+    lastVerCheck = Date.now();
     fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((html) => {
       const latest = (html.match(/style\.css\?v=(\d+)/) || [])[1];
-      if (!latest || latest === cur) return;
+      if (!latest || latest === cur || session) return;
       try { if (sessionStorage.getItem('tqReloaded') === latest) return; sessionStorage.setItem('tqReloaded', latest); } catch (e) { return; }
-      location.reload();
+      location.replace(location.pathname + '?v=' + latest + location.hash);
     }).catch(() => { /* 離線就算了 */ });
-  })();
+  }
+  checkNewVersion();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !session) checkNewVersion(); });
 
   // 有設定雲端（js/cloud-config.js）時先登入；沒設定或載入失敗就照舊用本機進度
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, () => Speech.unlock(), { capture: true, passive: true }));

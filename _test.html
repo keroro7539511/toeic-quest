@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TOEIC Quest</title>
+  <link rel="stylesheet" href="css/style.css?v=202612112310">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-in">
+    <button class="brand" id="brand" title="回首頁"><span class="brand-ic">🐣</span><b>TOEIC Quest</b></button>
+  </div></header>
+  <main id="app"></main>
+  <div id="toasts"></div>
+  <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+
+  <!-- 練習題庫（extra/ 用 push 追加在基本題庫後面，順序不可調換） -->
+  <script src="data/vocab.js"></script>
+  <script src="data/extra/vocab_more.js"></script>
+  <script src="data/extra/vocab_work.js"></script>
+  <script src="data/extra/vocab_commerce.js"></script>
+  <script src="data/extra/vocab_operations.js"></script>
+  <script src="data/extra/vocab_core.js"></script>
+  <script src="data/part1.js"></script>
+  <script src="data/extra/part1_more.js"></script>
+  <script src="data/extra/part1_more2.js"></script>
+  <script src="data/extra/part1_more3.js"></script>
+  <script src="data/listening.js"></script>
+  <script src="data/extra/part2_more.js"></script>
+  <script src="data/extra/part2_more2.js"></script>
+  <script src="data/extra/part3_more.js"></script>
+  <script src="data/extra/part3_more2.js"></script>
+  <script src="data/extra/part3_more3.js"></script>
+  <script src="data/extra/part3_more4.js"></script>
+  <script src="data/extra/part3_more5.js"></script>
+  <script src="data/extra/part3_more6.js"></script>
+  <script src="data/extra/part3_more7.js"></script>
+  <script src="data/part4.js"></script>
+  <script src="data/extra/part4_more.js"></script>
+  <script src="data/extra/part4_more2.js"></script>
+  <script src="data/extra/part4_more3.js"></script>
+  <script src="data/extra/part4_more4.js"></script>
+  <script src="data/extra/part4_more5.js"></script>
+  <script src="data/extra/part4_more6.js"></script>
+  <script src="data/extra/part4_more7.js"></script>
+  <script src="data/part5.js"></script>
+  <script src="data/extra/part5_more.js"></script>
+  <script src="data/extra/part5_more2.js"></script>
+  <script src="data/extra/part5_more3.js"></script>
+  <script src="data/extra/part5_more4.js"></script>
+  <script src="data/part6.js"></script>
+  <script src="data/extra/part6_more.js"></script>
+  <script src="data/extra/part6_more2.js"></script>
+  <script src="data/extra/part6_more3.js"></script>
+  <script src="data/part7.js"></script>
+  <script src="data/extra/part7_more.js"></script>
+  <script src="data/extra/part7_more2.js"></script>
+  <script src="data/extra/part7_more3.js"></script>
+  <!-- 模擬考 -->
+  <script src="data/exam_script.js"></script>
+  <script src="data/mock1/part1.js"></script>
+  <script src="data/mock1/part2.js"></script>
+  <script src="data/mock1/part3.js"></script>
+  <script src="data/mock1/part4.js"></script>
+  <script src="data/mock1/part5.js"></script>
+  <script src="data/mock1/part6.js"></script>
+  <script src="data/mock1/part7_1_single.js"></script>
+  <script src="data/mock1/part7_2_multi.js"></script>
+  <script src="data/mock2/part1.js"></script>
+  <script src="data/mock2/part2.js"></script>
+  <script src="data/mock2/part3.js"></script>
+  <script src="data/mock2/part4.js"></script>
+  <script src="data/mock2/part5.js"></script>
+  <script src="data/mock2/part6.js"></script>
+  <script src="data/mock2/part7_1_single.js"></script>
+  <script src="data/mock2/part7_2_multi.js"></script>
+  <script src="data/mock3/part1.js"></script>
+  <script src="data/mock3/part2.js"></script>
+  <script src="data/mock3/part3.js"></script>
+  <script src="data/mock3/part4.js"></script>
+  <script src="data/mock3/part5.js"></script>
+  <script src="data/mock3/part6.js"></script>
+  <script src="data/mock3/part7_1_single.js"></script>
+  <script src="data/mock3/part7_2_multi.js"></script>
+  <!-- 逐字稿難字註解 -->
+  <script src="data/gloss/part3.js"></script>
+  <script src="data/gloss/part4.js"></script>
+  <script src="data/gloss/part3_more2.js"></script>
+  <script src="data/gloss/part4_more.js"></script>
+  <script src="data/gloss/part3_more3.js"></script>
+  <script src="data/gloss/part4_more2.js"></script>
+  <script src="data/gloss/part4_more3.js"></script>
+  <script src="data/gloss/part3_more4.js"></script>
+  <script src="data/gloss/part3_more5.js"></script>
+  <script src="data/gloss/part3_more6.js"></script>
+  <script src="data/gloss/part3_more7.js"></script>
+  <script src="data/gloss/part4_more4.js"></script>
+  <script src="data/gloss/part4_more5.js"></script>
+  <script src="data/gloss/part4_more6.js"></script>
+  <script src="data/gloss/part4_more7.js"></script>
+  <script src="data/gloss/mock2_listening.js"></script>
+  <script src="data/gloss/mock3_listening.js"></script>
+  <!-- 抓情境訓練：開場句題庫、逐句翻譯、情境攻略本 -->
+  <script src="data/trans/zh_vocab_1.js"></script>
+  <script src="data/trans/zh_vocab_2.js"></script>
+  <script src="data/trans/zh_vocab_3.js"></script>
+  <script src="data/trans/zh_vocab_4.js"></script>
+  <script src="data/trans/zh_p1p2.js"></script>
+  <script src="data/trans/zh_p5.js"></script>
+  <script src="data/trans/zh_mock_listening.js"></script>
+  <script src="data/trans/mock_p4.js"></script>
+  <script src="data/trans/ptrans_p6.js"></script>
+  <script src="data/trans/ptrans_p7a.js"></script>
+  <script src="data/trans/ptrans_p7b.js"></script>
+  <script src="data/trans/ptrans_mock1.js"></script>
+  <script src="data/trans/ptrans_mock2.js"></script>
+  <script src="data/trans/ptrans_mock3.js"></script>
+  <script src="data/gist/part3.js"></script>
+  <script src="data/gist/part4.js"></script>
+  <script src="data/gist/z_more_p3.js"></script>
+  <script src="data/gist/z_more_p4.js"></script>
+  <script src="data/trans/part3.js"></script>
+  <script src="data/trans/part4.js"></script>
+  <script src="data/trans/part3_more2.js"></script>
+  <script src="data/trans/part4_more.js"></script>
+  <script src="data/trans/part3_more3.js"></script>
+  <script src="data/trans/part4_more2.js"></script>
+  <script src="data/trans/part4_more3.js"></script>
+  <script src="data/trans/part3_more4.js"></script>
+  <script src="data/trans/part3_more5.js"></script>
+  <script src="data/trans/part3_more6.js"></script>
+  <script src="data/trans/part3_more7.js"></script>
+  <script src="data/trans/part4_more4.js"></script>
+  <script src="data/trans/part4_more5.js"></script>
+  <script src="data/trans/part4_more6.js"></script>
+  <script src="data/trans/part4_more7.js"></script>
+  <script src="data/scenes.js"></script>
+  <script src="data/diff/practice_listening.js"></script>
+  <script src="data/diff/practice_reading.js"></script>
+  <script src="data/diff/practice_listening_p3_more4.js"></script>
+  <script src="data/diff/practice_listening_p3_more5.js"></script>
+  <script src="data/diff/practice_listening_p3_more6.js"></script>
+  <script src="data/diff/practice_listening_p3_more7.js"></script>
+  <script src="data/diff/practice_listening_p4_more4.js"></script>
+  <script src="data/diff/practice_listening_p4_more5.js"></script>
+  <script src="data/diff/practice_listening_p4_more6.js"></script>
+  <script src="data/diff/practice_listening_p4_more7.js"></script>
+  <script src="data/diff/practice_reading_p5_more3.js"></script>
+  <script src="data/diff/practice_reading_p5_more4.js"></script>
+  <script src="data/diff/practice_reading_p7_more2.js"></script>
+  <script src="data/diff/practice_reading_p7_more3.js"></script>
+  <script src="data/diff/practice_reading_p6_more2.js"></script>
+  <script src="data/diff/practice_reading_p6_more3.js"></script>
+  <script src="data/diff/mock1.js"></script>
+  <script src="data/diff/mock2.js"></script>
+  <script src="data/diff/mock3.js"></script>
+  <!-- 語音 -->
+  <script src="audio/manifest.js?v=202612112310"></script>
+  <script src="data/plan.js?v=202612112310"></script>
+  <script src="js/app.js?v=202612112310"></script>
+  <script src="js/exam.js?v=202612112310"></script>
+  <script src="js/progress.js?v=202612112310"></script>
+  <script src="js/coach.js?v=202612112310"></script>
+  <!-- 登入、雲端進度、排行榜（js/cloud-config.js 沒填就不啟用） -->
+  <script src="js/cloud-config.js?v=202612112310"></script>
+</body>
+</html>
