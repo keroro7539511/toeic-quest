@@ -59,7 +59,7 @@
     reportAt: null,   // 上次產生學習回報的時間（ms）
     vocabDay: { date: null, newCount: 0 },   // 今天已經學了幾個新字
     vocabQueue: {},   // 從答錯的題目挑出來、優先學的單字 { 'v:proceed': { from: 'Part 5', at: '2026-12-05' } }
-    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, preview: 15, adaptive: true, examDate: null, newWords: null },
+    settings: { rate: 1, accent: 'mixed', dailyGoal: 30, sound: true, aiVoice: true, examFeedback: true, preview: 15, adaptive: true, examDate: null, newWords: null },
   });
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
   function merge(base, over) {
@@ -1322,7 +1322,7 @@
     q.chosenText = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null;
     const gained = record(q, correct);
     const last = s.results[s.results.length - 1];
-    if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; last.t = Date.now() - s.started; if (trap) last.trap = trap.kind; }
+    if (last) { last.chosen = q.kind === 'choice' && choice >= 0 ? q.options[choice] : null; last.ms = ms; last.t = Date.now() - s.started - (s.pausedMs || 0); if (trap) last.trap = trap.kind; }
     if (s.onAnswer) s.onAnswer(s);
     if (s.adapt) s.adapt(s);
     const qc = document.querySelector('.qcard'); if (qc) qc.classList.add('answered');
@@ -1369,7 +1369,7 @@
       clearInterval(previewTimer);
       const bar = $('#previewBar');
       if (bar) bar.remove();
-      if (session === s && s.questions[s.i] === q) { if (s.exam) playExam(q); else Speech.play(q.audio, q.audioFile); }
+      if (session === s && s.questions[s.i] === q && !s.answered) { if (s.exam) playExam(q); else Speech.play(q.audio, q.audioFile); }
     };
     clearInterval(previewTimer);
     previewTimer = setInterval(() => {
@@ -1427,6 +1427,7 @@
     const g = s.questions[s.i];
     s.answered = true;
     stopTimer();
+    clearInterval(previewTimer); const pv = $('#previewBar'); if (pv) pv.remove();   // 預讀中就送出：不要再自動播放
     const ms = Date.now() - s.qStart;
     s.usedMs += ms;
     const card = document.querySelector('.qcard'); if (card) card.classList.add('answered');
@@ -1448,12 +1449,12 @@
       if (!g.redo) {
         gained += record(sub, ok);
         const last = s.results[s.results.length - 1];
-        last.chosen = choice != null ? sub.options[choice] : null; last.ms = Math.round(ms / g.subs.length); last.gi = s.i; last.t = Date.now() - s.started;
+        last.chosen = choice != null ? sub.options[choice] : null; last.ms = Math.round(ms / g.subs.length); last.gi = s.i; last.t = Date.now() - s.started - (s.pausedMs || 0);
       }
       if (ok) right++;
     });
-    if (s.exam && !g.redo) {
-      // 考試模式：不看詳解，直接下一組（跟正式考試一樣），結束後再一起檢討
+    if (s.exam && !g.redo && S.settings.examFeedback === false) {
+      // 考試模式（設定關掉「每組立即看詳解」）：不看詳解，直接下一組，結束後再一起檢討
       Speech.stop();
       const ended = s.i + 1 >= s.questions.length;
       setTimeout(() => { if (session !== s) return; if (ended) finish(); else { s.i++; renderQuestion(); window.scrollTo(0, 0); } }, 700);
@@ -1466,21 +1467,26 @@
     $('#feedback').innerHTML = `
       <div class="fb ${right === g.subs.length ? 'ok' : 'ng'}">
         <div class="fb-title"><span>${right === g.subs.length ? '✅ ' + pick(PRAISE) : right ? '💪 繼續加油' : '❌ 再聽一次看看'}　答對 ${right}/${g.subs.length}${g.redo ? '（重寫）' : ''}</span>${gained ? `<span class="xp">+${gained} XP</span>` : ''}</div>
-        ${$('#scriptBox').classList.contains('hidden') ? g.script : ''}
+        ${!$('#scriptBox') || $('#scriptBox').classList.contains('hidden') ? g.script : ''}
+        ${s.exam ? '<button class="btn-audio" id="fbReplay">🔊 重聽這組</button>' : ''}
       </div>
       <div class="two-btn">
         <button class="btn-secondary" id="redo">🔁 重寫這組</button>
         <button class="btn-primary" id="next">${ended ? '看結果 🏁' : '下一組 →'}</button>
       </div>`;
+    // 考試模式看詳解的時間不算進專注力曲線
+    if (s.exam) s.pauseFrom = Date.now();
+    const resume = () => { if (s.pauseFrom) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pauseFrom; s.pauseFrom = null; } };
     $('#redo').onclick = () => {
-      Speech.stop();
+      Speech.stop(); resume();
       s.questions[s.i] = g.remake();
       s.lastAudioKey = null; // 讓錄音從頭自動播放
       renderQuestion();
       window.scrollTo(0, 0);
     };
+    if ($('#fbReplay')) $('#fbReplay').onclick = () => Speech.play(g.audio, g.audioFile);
     const next = $('#next');
-    next.onclick = () => { Speech.stop(); if (ended) finish(); else { s.i++; renderQuestion(); } };
+    next.onclick = () => { Speech.stop(); resume(); if (ended) finish(); else { s.i++; renderQuestion(); window.scrollTo(0, 0); } };
     next.focus({ preventScroll: true });
     const comboEl = document.querySelector('.combo');
     comboEl.className = 'combo' + (s.combo >= 3 ? ' hot' : '');
@@ -2168,6 +2174,7 @@
     showModal(`<h2>⚙️ 設定</h2>
       <label class="setting"><span>語速</span>
         <select id="setRate">${[[0.5, '×0.5 很慢'], [0.75, '×0.75 慢'], [1, '×1 考試速度'], [1.25, '×1.25 挑戰']].map(([v, t]) => `<option value="${v}" ${st.rate === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="setting"><span>耐力訓練／聽力長跑：每組答完立即看詳解 <small>關掉＝跟正式考試一樣連續作答，結束再檢討</small></span><input type="checkbox" id="setExamFb" ${st.examFeedback !== false ? 'checked' : ''}></label>
       <label class="setting"><span>AI 真人語音 <small>${Object.keys(window.AUDIO_FILES || {}).length} 個音檔</small></span><input type="checkbox" id="setAi" ${st.aiVoice ? 'checked' : ''}></label>
       <label class="setting"><span>Part 3/4 預讀倒數</span>
         <select id="setPreview">${[[0, '關閉'], [5, '5 秒'], [10, '10 秒'], [15, '15 秒（建議）'], [20, '20 秒'], [30, '30 秒']].map(([v, t]) => `<option value="${v}" ${st.preview === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -2193,6 +2200,7 @@
     $('#setExam').onchange = (e) => { st.examDate = e.target.value || null; save(); };
     $('#setPreview').onchange = (e) => { st.preview = +e.target.value; save(); };
     $('#setAi').onchange = (e) => { st.aiVoice = e.target.checked; save(); };
+    $('#setExamFb').onchange = (e) => { st.examFeedback = e.target.checked; save(); };
     $('#testVoice').onclick = () => Speech.play([{ text: 'Where is the nearest post office?', role: 'W' }, { pause: 300 }, { text: 'It\'s just around the corner.', role: 'M' }], 'p3:0');
     let armed = false;
     $('#reset').onclick = (e) => {
